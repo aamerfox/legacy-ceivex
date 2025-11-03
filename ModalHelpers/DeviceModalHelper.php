@@ -358,6 +358,7 @@ class DeviceModalHelper extends ModalHelper
             ?? $this->data['device_id']
             ?? null;
 
+
         $item = Device::find($device_id);
 
         $this->checkException($item && $item->isBeacon() ? 'beacons' : 'devices', 'edit', $item);
@@ -465,7 +466,10 @@ class DeviceModalHelper extends ModalHelper
                     ->prepend(trans('front.none'), '')
                     ->all();
             } else {
-                $branches = [];
+                $branches = $allBranches->pluck('name', 'id')
+                    ->prepend(trans('front.none'), '')
+                    ->all();
+
             }
         }
 

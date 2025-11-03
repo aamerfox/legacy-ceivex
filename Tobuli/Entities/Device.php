@@ -150,7 +150,9 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         'fuel_detect_sec_after_stop',
         'lbs',
         'custom_data',
-        'authentication'
+        'authentication',
+        'company_id',
+        'branch_id'
     );
 
     protected $appends = [
