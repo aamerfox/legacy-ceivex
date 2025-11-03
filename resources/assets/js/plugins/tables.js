@@ -4,6 +4,37 @@ var tables = {
     loader: '',
     config: {},
     items_arr : {},
+    domSort: function($tableContainer, th, dir) {
+        var $table = $tableContainer.find('table');
+        var $theadThs = $table.find('thead th');
+        var colIndex = $theadThs.index(th);
+        if (colIndex < 0) return;
+
+        var $tbody = $table.find('tbody');
+        var rows = $tbody.find('tr').get();
+
+        var comparator = function(a, b) {
+            var getCellText = function(tr) {
+                var td = $(tr).children('td').eq(colIndex);
+                var txt = (td.data('sort-value') !== undefined) ? ('' + td.data('sort-value')) : td.text();
+                return $.trim(txt);
+            };
+            var va = getCellText(a), vb = getCellText(b);
+            var na = parseFloat(va.replace(/[^0-9.\-]/g, ''));
+            var nb = parseFloat(vb.replace(/[^0-9.\-]/g, ''));
+            var looksNumeric = function(v){ return /^[-+]?\d+[\d,\.]*$/.test(v); };
+            var bothNumeric = !isNaN(na) && !isNaN(nb) && (looksNumeric(va) || looksNumeric(vb));
+            if (bothNumeric) {
+                return (na - nb) * (dir === 'asc' ? 1 : -1);
+            }
+            if (va < vb) return dir === 'asc' ? -1 : 1;
+            if (va > vb) return dir === 'asc' ? 1 : -1;
+            return 0;
+        };
+
+        rows.sort(comparator);
+        $.each(rows, function(_, row) { $tbody.append(row); });
+    },
 
     getFilters: function(table) {
         var $tableContainer = $("#" + table),
@@ -95,6 +126,16 @@ var tables = {
             cache: false,
             data: filter,
             beforeSend: function() {
+                // remember expanded/collapsed state before reload
+                try {
+                    var expanded = [];
+                    // Bootstrap collapse: collect ids of visible collapses
+                    $tableContainer.find('.collapse.in, [aria-expanded="true"]').each(function() {
+                        var id = $(this).attr('id');
+                        if (id) expanded.push('#' + id);
+                    });
+                    tables.config[table]._expanded = expanded;
+                } catch (e) {}
                 loader.add($tableContainer);
             },
             success: function(res) {
@@ -105,6 +146,23 @@ var tables = {
                     tables.check_checkboxes(table);
 
                 initComponents( $table );
+
+                // restore expanded/collapsed state after reload
+                try {
+                    var expanded = tables.config[table]._expanded || [];
+                    if (expanded.length) {
+                        expanded.forEach(function(sel) {
+                            var $el = $table.find(sel);
+                            if ($el.length) {
+                                if (typeof $el.collapse === 'function') {
+                                    $el.collapse('show');
+                                } else {
+                                    $el.addClass('in').attr('aria-expanded', true).show();
+                                }
+                            }
+                        });
+                    }
+                } catch (e) {}
             },
             complete: function() {
                 loader.remove($tableContainer);
@@ -214,7 +272,8 @@ var tables = {
         });
 
         $tableContainer.off('click', 'table th:not(.sorting_disabled)');
-        $tableContainer.on('click', 'table th:not(.sorting_disabled)' ,function(){
+        $tableContainer.on('click', 'table th:not(.sorting_disabled)' ,function(e){
+            e.preventDefault();
             var sort = 'desc';
             var table = $(this).closest('table');
             if ($(this).hasClass("sorting_asc") || $(this).hasClass("sorting_desc")) {
@@ -231,14 +290,24 @@ var tables = {
                 $(this).removeClass('sorting_desc').addClass('sorting_asc');
                 sort = 'asc';
             }
-            $tableContainer.find('input[name="sorting[sort_by]"]').val($(this).attr("data-id"));
+            var sortKey = $(this).attr("data-id");
+            if (!sortKey) {
+                var inner = $(this).find('[data-sort]');
+                if (inner.length) sortKey = inner.data('sort');
+            }
+            $tableContainer.find('input[name="sorting[sort_by]"]').val(sortKey || '');
             $tableContainer.find('input[name="sorting[sort]"]').val(sort);
             $tableContainer
                 .find('th:not(.sorting_disabled)')
                 .not(this).removeClass('sorting_asc')
                 .removeClass('sorting_desc')
                 .addClass('sorting');
-            tables.get($tableContainer.attr('id'));
+            var cfg = tables.config[$tableContainer.attr('id')] || {};
+            if (cfg.liveSort) {
+                tables.domSort($tableContainer, $(this), sort);
+            } else {
+                tables.get($tableContainer.attr('id'));
+            }
         });
 
         $tableContainer.off('change', 'input[type="checkbox"]');

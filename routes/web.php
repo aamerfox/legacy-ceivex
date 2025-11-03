@@ -693,6 +693,16 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'auth.manager', 'act
         Route::put('companies/{id?}', ['as' => 'companies.update', 'uses' => 'CompaniesController@update']);
         Route::delete('companies/{id?}', ['as' => 'companies.destroy', 'uses' => 'CompaniesController@destroy']);
 
+        # Branches
+        Route::get('companies/{company}/branches', ['as' => 'branches.index', 'uses' => 'BranchesController@index']);
+        Route::get('companies/{company}/branches/create', ['as' => 'branches.create', 'uses' => 'BranchesController@create']);
+        Route::post('companies/{company}/branches', ['as' => 'branches.store', 'uses' => 'BranchesController@store']);
+        Route::get('companies/{company}/branches/{id?}/edit', ['as' => 'branches.edit', 'uses' => 'BranchesController@edit']);
+        Route::put('companies/{company}/branches/{id?}', ['as' => 'branches.update', 'uses' => 'BranchesController@update']);
+        Route::delete('companies/{company}/branches/{id?}', ['as' => 'branches.destroy', 'uses' => 'BranchesController@destroy']);
+        Route::get('companies/{company}/branches/table', ['as' => 'branches.table', 'uses' => 'BranchesController@table']);
+        Route::get('branches/by-company/{company}', ['as' => 'branches.by-company', 'uses' => 'BranchesController@byCompany']);
+
         # Report Logs
         Route::any('report_logs/index', ['as' => 'report_logs.index', 'uses' => 'ReportLogsController@index']);
         Route::any('report_logs/destroy', ['as' => 'report_logs.destroy', 'middleware' => ['confirmed_action'], 'uses' => 'ReportLogsController@destroy']);

@@ -340,6 +340,13 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth.api', 'active_subscrip
     Route::put('companies/{id}', ['uses' => 'Admin\CompaniesController@update']);
     Route::delete('companies/{id}', ['uses' => 'Admin\CompaniesController@destroy']);
 
+    Route::get('companies/{company}/branches', ['as' => 'api.admin.branches.index', 'uses' => 'Admin\BranchesController@index']);
+    Route::get('companies/{company}/branches/{id}', ['as' => 'api.admin.branches.show', 'uses' => 'Admin\BranchesController@show']);
+    Route::post('companies/{company}/branches', ['as' => 'api.admin.branches.store', 'uses' => 'Admin\BranchesController@store']);
+    Route::put('companies/{company}/branches/{id}', ['as' => 'api.admin.branches.update', 'uses' => 'Admin\BranchesController@update']);
+    Route::delete('companies/{company}/branches/{id}', ['as' => 'api.admin.branches.destroy', 'uses' => 'Admin\BranchesController@destroy']);
+    Route::get('branches/by-company/{company}', ['as' => 'api.admin.branches.by-company', 'uses' => 'Admin\BranchesController@byCompany']);
+
     Route::apiResource('users/{user_id}/client', 'Api\Admin\UserClientsController', ['only' => ['index', 'store']]);
 
     Route::get('tags/form_data', 'Api\Admin\TagsController@formData');

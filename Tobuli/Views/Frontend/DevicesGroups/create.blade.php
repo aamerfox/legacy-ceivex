@@ -12,6 +12,16 @@
         {!! Form::text('title', null, ['class' => 'form-control']) !!}
     </div>
 
+    @if ((isAdmin() || isManager()) && Auth::User()->perm('branches', 'view'))
+        <div class="form-group">
+            {!! Form::label('branch_id', trans('validation.attributes.branch_id').':') !!}
+            {!! Form::select('branch_id', $branches ?? [], null, [
+                'class' => 'form-control',
+                'data-live-search' => 'true'
+            ]) !!}
+        </div>
+    @endif
+
     @if (Auth::User()->perm('forwards', 'view'))
         <div class="form-group">
             {!! Form::label('forwards', trans('validation.attributes.forwards').':') !!}

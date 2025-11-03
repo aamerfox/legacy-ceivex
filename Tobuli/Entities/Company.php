@@ -57,6 +57,11 @@ class Company extends AbstractEntity
         return $this->belongsTo(User::class, 'user_id');
     }
 
+    public function branches(): HasMany
+    {
+        return $this->hasMany(Branch::class);
+    }
+
     public function scopeUserAccessible(Builder $query, User $user): Builder
     {
         if ($user->isAdmin()) {

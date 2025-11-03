@@ -4,6 +4,7 @@
         <thead>
         <tr>
             {!! tableHeaderCheckall(['delete_url' => trans('admin.delete_selected')]) !!}
+            <th style="width:30px"></th>
             {!! tableHeaderSort($items->sorting, 'name') !!}
             {!! tableHeaderSort($items->sorting, 'registration_code') !!}
             {!! tableHeaderSort($items->sorting, 'vat_number') !!}
@@ -16,12 +17,15 @@
             $no = trans('global.no');
         @endphp
         @forelse ($items->getCollection() as $item)
-            <tr>
+            <tr data-company-row="{{ $item->id }}">
                 <td>
                     <div class="checkbox">
                         <input type="checkbox" value="{!! $item->id !!}">
                         <label></label>
                     </div>
+                </td>
+                <td class="expand-branches" data-url="{{ route('admin.branches.table', $item->id) }}" style="cursor:pointer;vertical-align: middle;">
+                    <i class="icon chevron-right"></i>
                 </td>
                 <td>{{ $item->name ?? null }}</td>
                 <td>{{ $item->registration_code ?? null }}</td>
@@ -37,6 +41,12 @@
                     </div>
                 </td>
             </tr>
+            <tr class="branches-row" data-company-branches="{{ $item->id }}" style="display:none;">
+                <td></td>
+                <td colspan="5">
+                    <div class="branches-container"></div>
+                </td>
+            </tr>
         @empty
             <tr class="">
                 <td class="no-data" colspan="6">
@@ -49,3 +59,47 @@
 </div>
 
 @include("Admin.Layouts.partials.pagination")
+
+<script>
+    (function(){
+        var toggles = document.querySelectorAll('td.expand-branches');
+        Array.prototype.forEach.call(toggles, function(td){
+            td.addEventListener('click', function(){
+                var tr = td.parentNode;
+                var companyId = tr.getAttribute('data-company-row');
+                var details = document.querySelector('tr[data-company-branches="' + companyId + '"]');
+                var icon = td.querySelector('i');
+                if (details.style.display === 'none') {
+                    // Expand
+                    details.style.display = '';
+                    icon.className = 'icon chevron-down';
+                    var container = details.querySelector('.branches-container');
+                    if (!container.getAttribute('data-loaded')) {
+                        var url = td.getAttribute('data-url');
+                        $.get(url, function(html){
+                            container.innerHTML = html;
+                            container.setAttribute('data-loaded', '1');
+                        });
+                    }
+                } else {
+                    // Collapse
+                    details.style.display = 'none';
+                    icon.className = 'icon chevron-right';
+                }
+            });
+        });
+    })();
+    function table_branches_create_modal_callback(){
+        $('[data-company-branches]').each(function(){
+            var container = $(this).find('.branches-container');
+            if (container.attr('data-loaded')) {
+                var td = $('tr[data-company-row="' + $(this).data('company-branches') + '"]').find('td.expand-branches');
+                $.get(td.data('url'), function(html){
+                    container.html(html);
+                });
+            }
+        });
+    }
+    function table_branches_edit_modal_callback(){ table_branches_create_modal_callback(); }
+    function table_branches_destroy_modal_callback(){ table_branches_create_modal_callback(); }
+</script>
