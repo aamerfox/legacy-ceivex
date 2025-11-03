@@ -18,7 +18,7 @@ class AddBranchIdToDeviceGroupsTable extends Migration
         }
 
         Schema::table('device_groups', function (Blueprint $table) {
-            $table->integer('branch_id')->nullable()->unsigned()->index();
+            $table->bigInteger('branch_id')->nullable()->unsigned()->index();
             $table->foreign('branch_id')->references('id')->on('branches')->onDelete('set null');
         });
     }

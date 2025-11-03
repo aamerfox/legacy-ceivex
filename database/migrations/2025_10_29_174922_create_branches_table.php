@@ -16,8 +16,22 @@ return new class extends Migration
         Schema::create('branches', function (Blueprint $table) {
             $table->id();
             $table->string('name');
-            $table->foreign('company_id')->references('id')->on('companies')->onDelete('set null');
-            $table->foreign('user_id')->references('id')->on('users')->onDelete('set null');
+
+            // Define the columns first
+            $table->unsignedInteger('company_id')->nullable();
+            $table->unsignedInteger('user_id')->nullable();
+
+            // Then define the foreign keys
+            $table->foreign('company_id')
+                ->references('id')
+                ->on('companies')
+                ->onDelete('set null');
+
+            $table->foreign('user_id')
+                ->references('id')
+                ->on('users')
+                ->onDelete('set null');
+
             $table->string('address')->nullable();
             $table->string('comment')->nullable();
             $table->timestamps();
