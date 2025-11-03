@@ -56,8 +56,18 @@ class DevicesGroupsController extends Controller
 
         $data = [
             'devices' => [],
-            'forwards' => Forward::userAccessible($this->user)->get()
+            'forwards' => Forward::userAccessible($this->user)->get(),
+            'branches' => []
         ];
+
+        // Add branches for admin/manager users
+        if ((isAdmin() || isManager()) && $this->user->perm('branches', 'view')) {
+            $data['branches'] = \Tobuli\Entities\Branch::userAccessible($this->user)
+                ->orderBy('name', 'asc')
+                ->pluck('name', 'id')
+                ->prepend(trans('front.none'), '')
+                ->all();
+        }
 
         return view('front::DevicesGroups.create')->with($data);
     }
@@ -93,8 +103,18 @@ class DevicesGroupsController extends Controller
         $data = [
             'item'   => $item,
             'devices' => [],
-            'forwards' => Forward::userAccessible($this->user)->get()
+            'forwards' => Forward::userAccessible($this->user)->get(),
+            'branches' => []
         ];
+
+        // Add branches for admin/manager users
+        if ((isAdmin() || isManager()) && $this->user->perm('branches', 'view')) {
+            $data['branches'] = \Tobuli\Entities\Branch::userAccessible($this->user)
+                ->orderBy('name', 'asc')
+                ->pluck('name', 'id')
+                ->prepend(trans('front.none'), '')
+                ->all();
+        }
 
         return view('front::DevicesGroups.edit')->with($data);
     }

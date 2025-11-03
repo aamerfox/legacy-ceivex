@@ -119,6 +119,7 @@ return array(
     'manual' => 'Manual',
     'delete_all' => 'Delete all',
     'companies' => 'Companies',
+    'branches' => 'Branches',
     'diem_rates' => 'Diem rates',
     'forwards' => 'Forwards',
     'group_6' => 'Supervisor',

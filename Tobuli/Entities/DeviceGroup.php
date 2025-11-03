@@ -2,6 +2,7 @@
 
 
 use Tobuli\Traits\Searchable;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class DeviceGroup extends AbstractGroup
@@ -10,7 +11,7 @@ class DeviceGroup extends AbstractGroup
 
 	protected $table = 'device_groups';
 
-    protected $fillable = ['title', 'user_id', 'open'];
+    protected $fillable = ['title', 'user_id', 'branch_id', 'open'];
 
     public $timestamps = false;
 
@@ -42,5 +43,10 @@ class DeviceGroup extends AbstractGroup
     public function forwards(): BelongsToMany
     {
         return $this->belongsToMany(Forward::class, 'device_group_forward', 'group_id', 'forward_id');
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 }

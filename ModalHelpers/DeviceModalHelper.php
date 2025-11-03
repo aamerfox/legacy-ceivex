@@ -22,6 +22,8 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Validator;
 use Tobuli\Entities\ApnConfig;
+use Tobuli\Entities\Company;
+use Tobuli\Entities\Branch;
 use Tobuli\Entities\Device;
 use Tobuli\Entities\DeviceConfig;
 use Tobuli\Entities\DeviceIcon;
@@ -210,6 +212,38 @@ class DeviceModalHelper extends ModalHelper
         $device_types = DeviceType::active()->get()->pluck('title', 'id')->prepend(trans('front.none'), '');
         $models = $this->getDeviceModels(new Device());
 
+        // Add companies and branches for admin/manager users
+        $companies = [];
+        $branches = [];
+        $branchesByCompany = [];
+        if (isAdmin() || isManager()) {
+            $companies = Company::userAccessible($this->user)
+                ->orderBy('name', 'asc')
+                ->pluck('name', 'id')
+                ->prepend(trans('front.none'), '')
+                ->all();
+
+            // Load all branches grouped by company_id
+            $allBranches = Branch::userAccessible($this->user)
+                ->orderBy('name', 'asc')
+                ->get();
+            
+            $branchesByCompany = [];
+            foreach ($allBranches as $branch) {
+                $companyId = $branch->company_id;
+                if (!isset($branchesByCompany[$companyId])) {
+                    $branchesByCompany[$companyId] = [];
+                }
+                $branchesByCompany[$companyId][$branch->id] = $branch->name;
+            }
+            
+            // For initial display, use branches from first company or all branches
+            $branches = $allBranches->pluck('name', 'id')
+                ->prepend(trans('front.none'), '')
+                ->all();
+        }
+
+        
         if ($this->api) {
             $timezones = apiArray($timezones);
             $device_groups = apiArray($device_groups);
@@ -250,7 +284,7 @@ class DeviceModalHelper extends ModalHelper
             'expiration_date_select', 'fuel_types', 'device_fuel_measurements_select',
             'icons_type', 'device_icons_grouped', 'device_icon_colors',
             'device_configs', 'apn_configs', 'device_types', 'fuel_detect_sec_after_stop_options',
-            'models'
+            'models', 'companies', 'branches', 'branchesByCompany'
         );
     }
 
@@ -398,6 +432,43 @@ class DeviceModalHelper extends ModalHelper
 
         $device_types = DeviceType::active()->get()->pluck('title', 'id')->prepend(trans('front.none'), '');
 
+        // Add companies and branches for admin/manager users
+        $companies = [];
+        $branches = [];
+        $branchesByCompany = [];
+        if ((isAdmin() || isManager())) {
+            $companies = Company::userAccessible($this->user)
+                ->orderBy('name', 'asc')
+                ->pluck('name', 'id')
+                ->prepend(trans('front.none'), '')
+                ->all();
+            
+            // Load all branches grouped by company_id
+            $allBranches = \Tobuli\Entities\Branch::userAccessible($this->user)
+                ->orderBy('name', 'asc')
+                ->get();
+            
+            $branchesByCompany = [];
+            foreach ($allBranches as $branch) {
+                $companyId = $branch->company_id;
+                if (!isset($branchesByCompany[$companyId])) {
+                    $branchesByCompany[$companyId] = [];
+                }
+                $branchesByCompany[$companyId][$branch->id] = $branch->name;
+            }
+            
+            // Load branches for the selected company (for initial display)
+            if ($item->company_id) {
+                $branches = \Tobuli\Entities\Branch::where('company_id', $item->company_id)
+                    ->orderBy('name', 'asc')
+                    ->pluck('name', 'id')
+                    ->prepend(trans('front.none'), '')
+                    ->all();
+            } else {
+                $branches = [];
+            }
+        }
+
         return compact('device_id', 'engine_hours', 'detect_engine', 'detect_distance', 'detect_speed',
             'device_groups', 'sensor_groups', 'item',
             'device_fuel_measurements', 'device_icons', 'sensors', 'services',
@@ -405,7 +476,7 @@ class DeviceModalHelper extends ModalHelper
             'users', 'sel_users', 'group_id', 'timezone_id',
             'device_fuel_measurements_select', 'icons_type',
             'device_icons_grouped', 'device_icon_colors', 'device_cameras', 'device_types',
-            'fuel_detect_sec_after_stop_options', 'models'
+            'fuel_detect_sec_after_stop_options', 'models', 'companies', 'branches', 'branchesByCompany'
         );
     }
 
