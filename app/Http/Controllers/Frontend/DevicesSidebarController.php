@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
 use Tobuli\Entities\Device;
 use Tobuli\Entities\DeviceGroup;
+use Tobuli\Entities\Company;
 use Tobuli\Sensors\Types\Blocked;
 
 /**
@@ -19,6 +20,7 @@ class DevicesSidebarController extends AbstractSidebarItemsController
     protected string $viewDir = 'front::Objects';
     protected string $nextRoute = 'objects.sidebar';
     protected string $groupClass = DeviceGroup::class;
+    protected string $company = Company::class;
 
     private bool $filterAll = false;
 

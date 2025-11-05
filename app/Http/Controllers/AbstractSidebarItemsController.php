@@ -5,7 +5,12 @@ namespace App\Http\Controllers;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Tobuli\Entities\AbstractGroup;
+use Tobuli\Entities\Company;
+use Illuminate\Database\Query\Builder as QB;
+use Tobuli\Entities\Device;
+
 
 abstract class AbstractSidebarItemsController extends Controller
 {
@@ -23,8 +28,10 @@ abstract class AbstractSidebarItemsController extends Controller
     {
         parent::__construct();
 
-        $this->groupModel = new $this->groupClass();
-        $this->itemModel = $this->groupModel->items()->getModel();
+        $this->groupModel   = new $this->groupClass();
+        $this->companyModel = new Company();
+        $this->deviceModel  = new Device();
+        $this->itemModel    = $this->groupModel->items()->getModel();
     }
 
     public function index()
@@ -35,10 +42,11 @@ abstract class AbstractSidebarItemsController extends Controller
     public function groups()
     {
         $this->checkException($this->repo, 'view');
+        $companies = $this->getCompanies();
 
-        $groups = $this->getGroups();
+//        $groups = $this->getGroups();
 
-        return view("$this->viewDir.groups")->with(compact('groups'));
+        return view("$this->viewDir.companies")->with(compact('companies'));
     }
 
     public function items()
@@ -52,6 +60,17 @@ abstract class AbstractSidebarItemsController extends Controller
         );
 
         return view("$this->viewDir.items")->with(['items' => $items]);
+    }
+
+    /**
+     * Small helper to mimic a paginator for closed groups.
+     */
+    private function emptyDevicesPaginator(): LengthAwarePaginator
+    {
+        return new LengthAwarePaginator([], 0, 1, 1, [
+            'path'     => route($this->nextRoute),
+            'pageName' => 'oPage',
+        ]);
     }
 
     protected function getGroups()
@@ -118,6 +137,200 @@ abstract class AbstractSidebarItemsController extends Controller
         return $groups;
     }
 
+
+    public function getCompanies()
+    {
+        // Inputs from your form
+        $search        = trim((string)(request()->get('search') ?? request()->get('s') ?? '')); // support both
+        $companyId     = request()->get('company_id');
+        $branchId      = request()->get('branch_id');
+        $deviceGroupId = request()->get('device_group_id');
+        $deviceId      = request()->get('device_id');
+        $filters       = request()->get('filters');
+
+        $user = auth()->user();
+
+        // Only restrict by user-device pivot for non-privileged users
+        $restrictToUserDevices = !($user->isAdmin() || $user->isSupervisor() || $user->isManager());
+        $like                  = fn(string $s) => '%' . str_replace(['%', '_'], ['\%', '\_'], $s) . '%';
+
+        $companies = $this->companyModel
+            ->userAccessible($user)
+            ->select(['companies.id', 'companies.name'])
+
+            // Filter by chosen company
+            ->when($companyId, fn($q) => $q->whereKey($companyId))
+
+            // Hard filters (branch/group/device and visibility)
+            ->when(
+                $branchId || $deviceGroupId || $deviceId || $restrictToUserDevices,
+                function ($q) use ($branchId, $deviceGroupId, $deviceId, $restrictToUserDevices) {
+                    $q->whereExists(function (QB $b) use ($branchId, $deviceGroupId, $deviceId, $restrictToUserDevices) {
+                        $b->selectRaw(1)
+                            ->from('branches')
+                            ->whereColumn('branches.company_id', 'companies.id')
+                            ->when($branchId, fn(QB $x) => $x->where('branches.id', $branchId))
+                            ->whereExists(function (QB $g) use ($deviceGroupId, $deviceId, $restrictToUserDevices) {
+                                $g->selectRaw(1)
+                                    ->from('device_groups')
+                                    ->whereColumn('device_groups.branch_id', 'branches.id')
+                                    ->when($deviceGroupId, fn(QB $x) => $x->where('device_groups.id', $deviceGroupId))
+                                    ->whereExists(function (QB $p) use ($deviceId, $restrictToUserDevices) {
+                                        if ($restrictToUserDevices) {
+                                            $p->selectRaw(1)
+                                                ->from('user_device_pivot as udp')
+                                                ->whereColumn('udp.group_id', 'device_groups.id')
+                                                ->when($deviceId, fn(QB $x) => $x->where('udp.device_id', $deviceId));
+                                        } else {
+                                            $p->selectRaw(1)
+                                                ->from('devices')
+                                                ->whereColumn('devices.group_id', 'device_groups.id')
+                                                ->when($deviceId, fn(QB $x) => $x->where('devices.id', $deviceId));
+                                        }
+                                    });
+                            });
+                    });
+                }
+            )
+
+            // 🔎 Global search across company / branch / group / device
+            ->when($search !== '', function ($q) use ($like, $search, $restrictToUserDevices) {
+                $q->where(function ($w) use ($like, $search, $restrictToUserDevices) {
+                    $w->where('companies.name', 'like', $like($search))
+                        // Branch name
+                        ->orWhereExists(function (QB $b) use ($like, $search) {
+                            $b->selectRaw(1)
+                                ->from('branches')
+                                ->whereColumn('branches.company_id', 'companies.id')
+                                ->where('branches.name', 'like', $like($search));
+                        })
+                        // Group title
+                        ->orWhereExists(function (QB $g) use ($like, $search) {
+                            $g->selectRaw(1)
+                                ->from('device_groups')
+                                ->join('branches', 'device_groups.branch_id', '=', 'branches.id')
+                                ->whereColumn('branches.company_id', 'companies.id')
+                                ->where('device_groups.title', 'like', $like($search));
+                        })
+                        // Device name/imei/etc.
+                        ->orWhereExists(function (QB $d) use ($like, $search, $restrictToUserDevices) {
+                            $d->selectRaw(1);
+                            if ($restrictToUserDevices) {
+                                $d->from('user_device_pivot as udp')
+                                    ->join('device_groups', 'udp.group_id', '=', 'device_groups.id')
+                                    ->join('branches', 'device_groups.branch_id', '=', 'branches.id')
+                                    ->join('devices', 'devices.id', '=', 'udp.device_id')
+                                    ->whereColumn('branches.company_id', 'companies.id');
+                            } else {
+                                $d->from('devices')
+                                    ->join('device_groups', 'devices.group_id', '=', 'device_groups.id')
+                                    ->join('branches', 'device_groups.branch_id', '=', 'branches.id')
+                                    ->whereColumn('branches.company_id', 'companies.id');
+                            }
+                            // Match by device name (add more columns if you need)
+                            $d->where(function (QB $m) use ($like, $search) {
+                                $m->where('devices.name', 'like', $like($search));
+                                // ->orWhere('devices.imei', 'like', $like($search)); // optional
+                                // ->orWhere('devices.code', 'like', $like($search)); // optional
+                            });
+                        });
+                });
+            })
+
+            // Eager load narrowed relations (respect chosen IDs + search)
+            ->with([
+                'branches'              => function ($b) use ($branchId, $deviceId, $search, $like) {
+                    $b->select(['branches.id', 'branches.company_id', 'branches.name'])
+                        ->when($branchId, fn($x) => $x->whereKey($branchId))
+                        ->when($search !== '', fn($x) => $x->where('branches.name', 'like', $like($search)))
+                        ->whereHas('deviceGroups.devices', function ($d) use ($deviceId, $search, $like) {
+                            $d->when($deviceId, fn($x) => $x->where('devices.id', $deviceId))
+                                ->when($search !== '', fn($x) => $x->where('devices.name', 'like', $like($search)));
+                        });
+                },
+                'branches.deviceGroups' => function ($g) use ($deviceGroupId, $deviceId, $search, $like) {
+                    $g->select(['device_groups.id', 'device_groups.branch_id', 'device_groups.title'])
+                        ->when($deviceGroupId, fn($x) => $x->whereKey($deviceGroupId))
+                        ->when($search !== '', fn($x) => $x->where('device_groups.title', 'like', $like($search)))
+                        ->whereHas('devices', function ($d) use ($deviceId, $search, $like) {
+                            $d->when($deviceId, fn($x) => $x->where('devices.id', $deviceId))
+                                ->when($search !== '', fn($x) => $x->where('devices.name', 'like', $like($search)));
+                        });
+                },
+            ])
+            ->orderBy('companies.name')
+            ->paginate()
+            ->appends(request()->only(['company_id', 'branch_id', 'device_group_id', 'device_id', 'search', 's']));
+
+        // Count devices (respecting search + custom $filters if your Device scopes exist)
+        $companies->getCollection()->load([
+            'branches.deviceGroups' => function ($q) use ($search, $filters, $like) {
+                $q->withCount([
+                    'devices as devices_count',
+                    'devices as devices_filter_count' => function ($d) use ($search, $filters, $like) {
+                        if ($search !== '') $d->where('devices.name', 'like', $like($search));
+                        if ($filters) $d->filter($filters); // your custom scope
+                    },
+                ]);
+            },
+        ]);
+
+        // Keep your transform and open= true behavior
+        $companies->setCollection(
+            $companies->getCollection()->transform(function ($company) use ($search, $filters) {
+
+                $branches = collect($company->branches ?? [])
+                    ->map(function ($branch) use ($search, $filters) {
+
+                        $groups = collect($branch->deviceGroups ?? [])
+                            ->map(function ($dg) use ($search, $filters) {
+                                $devices = $this->getDeviceGroupDevices($dg->id, $search, $filters); // paginator
+                                return [
+                                    'id'     => $dg->id,
+                                    'title'  => $dg->title,
+                                    'open'   => true,
+                                    'count'  => $devices->total() ?? ($dg->devices_filter_count ?? $dg->devices_count ?? 0),
+                                    'active' => false,
+                                    'next'   => route($this->nextRoute, [
+                                        'group_id' => $dg->id,
+                                        's'        => $search,
+                                        'filters'  => $filters,
+                                        'oPage'    => 1,
+                                    ]),
+                                    'items'  => $devices,
+                                ];
+                            })
+                            ->filter(fn($g) => !empty($g) && !empty($g['id']) && isset($g['title']))
+                            ->values();
+
+                        return [
+                            'id'     => $branch->id ?? null,
+                            'title'  => $branch->name ?? '',
+                            'open'   => true,
+                            'count'  => (int)$groups->sum('count'),
+                            'active' => false,
+                            'next'   => null,
+                            'groups' => $groups,
+                        ];
+                    })
+                    ->filter(fn($b) => !empty($b) && !empty($b['id']) && isset($b['title']))
+                    ->values();
+
+                return [
+                    'id'       => $company->id,
+                    'title'    => $company->name,
+                    'open'     => true,
+                    'count'    => (int)$branches->sum('count'),
+                    'active'   => false,
+                    'next'     => null,
+                    'branches' => $branches,
+                ];
+            })
+        );
+
+        return $companies;
+    }
+
     /**
      * @return Builder|Relation
      */
@@ -157,4 +370,32 @@ abstract class AbstractSidebarItemsController extends Controller
                 'filters' => $filters
             ]);
     }
+
+    // Devices pagination (exact analogue of your getGroupItems / oPage handling)
+    protected function getDeviceGroupDevices(int $deviceGroupId, $search, $filters)
+    {
+        return $this->getDeviceGroupDevicesQuery($deviceGroupId, $search, $filters)
+            ->orderBy('devices.name')
+            ->paginate(self::LOAD_LIMIT, ['*'], 'oPage')
+            ->setPath(route($this->nextRoute))
+            ->appends([
+                'group_id' => $deviceGroupId,
+                's'        => $search,
+                'filters'  => $filters,
+            ]);
+    }
+
+    protected function getDeviceGroupDevicesQuery(int $deviceGroupId, $search, $filters)
+    {
+        $q = $this->deviceModel
+            ->select('devices.id', 'devices.name')
+            ->join('user_device_pivot as udp', 'udp.device_id', '=', 'devices.id')
+            ->where('udp.group_id', $deviceGroupId);
+
+        if ($search)  $q->search($search);
+        if ($filters) $q->filter($filters);
+
+        return $q;
+    }
+
 }

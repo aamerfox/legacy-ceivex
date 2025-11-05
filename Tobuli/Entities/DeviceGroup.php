@@ -20,6 +20,13 @@ class DeviceGroup extends AbstractGroup
         return $this->devices();
     }
 
+    public function devicesForSidebar(): BelongsToMany
+    {
+        return $this->belongsToMany(Device::class, 'user_device_pivot', 'group_id', 'device_id')
+            ->orderBy('devices.name');
+    }
+
+
     public function itemsVisible()
     {
         return $this->devicesVisible();
@@ -33,6 +40,8 @@ class DeviceGroup extends AbstractGroup
             $devices->where('user_device_pivot.user_id', $this->user_id);
 
         return $devices;
+
+
     }
 
     public function devicesVisible(): BelongsToMany

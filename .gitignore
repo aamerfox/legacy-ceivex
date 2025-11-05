@@ -2,6 +2,7 @@
 /.idea/*
 /vendor
 /storage
+/storage/*
 /node_modules
 /node_modules/*
 .env
