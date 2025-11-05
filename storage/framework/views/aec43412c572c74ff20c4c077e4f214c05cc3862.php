@@ -1,2 +1,0 @@
-$(function(){window.<?php echo e(config('datatables-html.namespace', 'LaravelDataTables'), false); ?>=window.<?php echo e(config('datatables-html.namespace', 'LaravelDataTables'), false); ?>||{};window.<?php echo e(config('datatables-html.namespace', 'LaravelDataTables'), false); ?>["%1$s"]=$("#%1$s").DataTable(%2$s);});
-<?php /**PATH C:\laragon6\www\saudix\vendor\yajra\laravel-datatables-html\src/resources/views/script.blade.php ENDPATH**/ ?>

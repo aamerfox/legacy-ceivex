@@ -279,6 +279,7 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::any('reports/types', ['as' => 'reports.types', 'uses' => 'ReportsController@getTypes']);
     Route::any('reports/types/{type?}', ['as' => 'reports.types.show', 'uses' => 'ReportsController@getType']);
     Route::any('reports/update', ['as' => 'reports.update', 'uses' => 'ReportsController@update']);
+    Route::post('reports/show-data', ['as' => 'reports.show_data', 'uses' => 'ReportsController@showReportData']);
     Route::get('reports/do_destroy/{id}', ['as' => 'reports.do_destroy', 'uses' => 'ReportsController@doDestroy']);
     Route::delete('reports/destroy', ['as' => 'reports.destroy', 'uses' => 'ReportsController@destroy']);
     Route::get('reports/devices/{id?}', ['as' => 'reports.devices', 'uses' => 'ReportsController@devices']);
