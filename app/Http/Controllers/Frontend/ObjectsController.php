@@ -12,6 +12,10 @@ use FractalTransformer;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Request;
 use ModalHelpers\SendCommandModalHelper;
+use Tobuli\Entities\Branch;
+use Tobuli\Entities\Company;
+use Tobuli\Entities\Device;
+use Tobuli\Entities\DeviceGroup;
 use Tobuli\Services\UserOpenGroupService;
 
 class ObjectsController extends Controller {
@@ -21,7 +25,10 @@ class ObjectsController extends Controller {
     function __construct()
     {
         parent::__construct();
-
+        $this->companyModel     = new Company();
+        $this->branchModel      = new Branch();
+        $this->deviceGroupModel = new DeviceGroup();
+        $this->deviceModel      = new Device();
         Server::setMemoryLimit(config('server.device_memory_limit'));
     }
 
@@ -30,6 +37,7 @@ class ObjectsController extends Controller {
         $version = Config::get('tobuli.version');
         $devices = [];
 
+        $user = auth()->user();
         $history = [
             'start' => Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d'),
             'end' => Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d'),
@@ -38,8 +46,35 @@ class ObjectsController extends Controller {
 
         $dashboard = $this->user->getSettings('dashboard.enabled');
 
-        return view('front::Objects.index')
-            ->with(compact('devices', 'history', 'version', 'dashboard'));
+        $companies      = $this->companyModel
+            ->userAccessible($user)
+            ->orderBy('name')
+            ->pluck('name', 'id');               // ['id' => 'name']
+
+        $branches       = $this->branchModel
+            ->userAccessible($user)
+            ->orderBy('name')
+            ->pluck('name', 'id');
+
+        $deviceGroups   = $this->deviceGroupModel
+            ->orderBy('title')
+            ->pluck('title', 'id');
+
+        $devicesOptions = $this->deviceModel        // ✅ DO NOT overwrite $deviceGroups
+        ->orderBy('name')
+            ->pluck('name', 'id');
+
+        return view('front::Objects.index')->with(compact(
+            'devices',        // keep for your page JS
+            'companies',
+            'branches',
+            'deviceGroups',
+            'devicesOptions',
+            'history',
+            'version',
+            'dashboard'
+        ));
+
     }
 
     public function items() {
