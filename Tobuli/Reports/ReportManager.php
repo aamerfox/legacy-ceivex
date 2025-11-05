@@ -108,6 +108,7 @@ class ReportManager
         76 => Reports\FuelTankUsageDriverReport::class,
         79 => Reports\DriverDailyDistanceReport::class,
         82 => Reports\DriverMaxRpmReport::class,
+        100 => Reports\DaywiseDistanceReport::class,
     ];
 
     /**
