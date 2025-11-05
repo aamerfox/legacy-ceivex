@@ -1,4 +1,315 @@
-<?php $__env->startSection('modal_class', 'modal-md'); ?>
+
+
+<?php $__env->startSection('modal_class', 'modal-fullscreen'); ?>
+
+<?php $__env->startSection('head'); ?>
+<style>
+    /* Target the outer modal container by ID - this is the Bootstrap modal wrapper */
+    /* #reports_create.modal {
+        padding: 0 !important;
+    } */
+    
+    /* #reports_create.modal.fade {
+        padding: 0 !important;
+    } */
+    
+    /* Modal container - remove all padding and positioning */
+    /* .modal-fullscreen {
+        padding: 0 !important;
+    } */
+    
+    /* .modal-fullscreen .modal {
+        padding: 0 !important;
+    } */
+    
+    /* Modal dialog - full screen positioning */
+    /* .modal-fullscreen .modal-dialog {
+        width: 100vw !important;
+        height: 100vh !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        transform: none !important;
+    } */
+    
+    /* Modal content - fill entire dialog */
+    .modal-fullscreen {
+    position: fixed !important;
+    top: 0;
+    left: 0;
+    width: 100vw !important;
+    height: 100vh !important;
+    display: flex !important;
+    justify-content: center;
+    align-items: center;
+    background: rgba(0, 0, 0, 0.6); /* Optional overlay */
+    z-index: 1050; /* Bootstrap modal default */
+}
+
+.modal-fullscreen .modal-dialog {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.modal-fullscreen .modal-content {
+    width: 100vw !important;
+    height: 100vh !important;
+    border: none !important;
+    border-radius: 0 !important;
+}
+    
+    /* Modal header - fixed height */
+    /* .modal-fullscreen .modal-header {
+        flex-shrink: 0;
+    } */
+    
+    /* Modal body - flexible, scrollable */
+    /* .modal-fullscreen .modal-body {
+        flex: 1;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    } */
+    
+    /* Modal footer - fixed height */
+    /* .modal-fullscreen .modal-footer {
+        flex-shrink: 0;
+    } */
+    
+    /* Backdrop - full screen */
+    /* body.modal-open .modal-backdrop,
+    .modal-backdrop.modal-fullscreen {
+        width: 100vw !important;
+        height: 100vh !important;
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+    } */
+    
+    /* ========================================
+       SIDEBAR LAYOUT - 20% Filters / 80% Grid
+       ======================================== */
+    
+    /* Main layout container - flex horizontal split */
+    .report-layout-container {
+        display: flex;
+        width: 100%;
+        height: 100%;
+        gap: 0;
+        position: relative;
+    }
+    
+    /* Left Sidebar - 20% width for filters */
+    .report-sidebar {
+        width: 70%;
+        min-width: 280px;
+        max-width: 700px;
+        background: #f8f9fa;
+        border-right: 2px solid #dee2e6;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        transition: all 0.3s ease;
+    }
+    
+    .report-sidebar.collapsed {
+        width: 50px;
+        min-width: 50px;
+    }
+    
+    .report-sidebar.collapsed .sidebar-content,
+    .report-sidebar.collapsed h5 {
+        display: none;
+    }
+    
+    /* Sidebar header */
+    .sidebar-header {
+        padding: 15px;
+        background: #fff;
+        border-bottom: 2px solid #dee2e6;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-shrink: 0;
+    }
+    
+    .sidebar-header h5 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+        color: #333;
+    }
+
+    .sidebar-toggle {
+        background: none;
+        border: none;
+        font-size: 18px;
+        cursor: pointer;
+        padding: 5px 10px;
+        color: #666;
+        transition: all 0.2s;
+    }
+    
+    .sidebar-toggle:hover {
+        color: #000;
+        background: #f0f0f0;
+        border-radius: 4px;
+    }
+    
+    .report-sidebar.collapsed .sidebar-toggle i {
+        transform: rotate(180deg);
+    }
+    
+    /* Sidebar content - scrollable filters area */
+    .sidebar-content {
+        flex: 1;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: 15px;
+        background: #fff;
+    }
+    
+    .sidebar-content::-webkit-scrollbar {
+        width: 8px;
+    }
+    
+    .sidebar-content::-webkit-scrollbar-track {
+        background: #f1f1f1;
+    }
+    
+    .sidebar-content::-webkit-scrollbar-thumb {
+        background: #888;
+        border-radius: 4px;
+    }
+    
+    .sidebar-content::-webkit-scrollbar-thumb:hover {
+        background: #555;
+    }
+    
+    /* Main content area - 80% width for AG Grid */
+    .report-main-content {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background: #fff;
+    }
+    
+    /* Report Display Container */
+    #report-display-container {
+        flex: 1;
+        width: 100%;
+        height: 100%;
+        min-height: 400px;
+        overflow-y: auto;
+        overflow-x: hidden;
+        position: relative;
+        background: #fff;
+    }
+    
+    #report-display-container::-webkit-scrollbar {
+        width: 10px;
+    }
+    
+    #report-display-container::-webkit-scrollbar-track {
+        background: #f1f1f1;
+    }
+    
+    #report-display-container::-webkit-scrollbar-thumb {
+        background: #888;
+        border-radius: 5px;
+    }
+    
+    #report-display-container::-webkit-scrollbar-thumb:hover {
+        background: #555;
+    }
+    
+    /* ========================================
+       OVERLAY STATES (Loading, Empty, Error)
+       ======================================== */
+    #report-loading-overlay,
+    #report-empty-overlay,
+    #report-error-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(255, 255, 255, 0.95);
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+    }
+    
+    .report-overlay-content {
+        text-align: center;
+        padding: 40px;
+        max-width: 500px;
+    }
+    
+    .report-overlay-content i {
+        display: block;
+        margin-bottom: 20px;
+    }
+    
+    .report-overlay-content h4 {
+        margin: 15px 0 10px;
+        color: #333;
+        font-size: 20px;
+        font-weight: 600;
+    }
+    
+    .report-overlay-content p {
+        margin: 10px 0;
+        color: #666;
+        font-size: 14px;
+    }
+    
+    #report-retry-btn {
+        margin-top: 15px;
+    }
+    
+    /* Report content styling */
+    #report-content {
+        display: none;
+        padding: 20px;
+        min-height: 100%;
+        width: 100%;
+    }
+    
+    #report-content.visible {
+        display: block;
+    }
+    
+    /* Ensure report tables are responsive */
+    #report-content .table-responsive {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    
+    #report-content table {
+        width: 100%;
+        max-width: 100%;
+    }
+    
+    /* Make panels inside report content scrollable */
+    #report-content .panel {
+        margin-bottom: 20px;
+    }
+</style>
+<?php $__env->stopSection(); ?>
 
 <?php $__env->startSection('title'); ?>
     <i class="icon reports"></i> <?php echo trans('front.reports'); ?>
@@ -6,13 +317,24 @@
 <?php $__env->stopSection(); ?>
 
 <?php $__env->startSection('body'); ?>
-    <ul class="nav nav-tabs nav-default" role="tablist">
-        <?php if( Auth::User()->perm('reports', 'edit') ): ?>
-            <li class="active"><a href="#reports-form-reports" class="reports-form-reports-link" role="tab" data-toggle="tab"><?php echo trans('front.main'); ?></a></li>
-        <?php endif; ?>
-        <li <?php if( !Auth::User()->perm('reports', 'edit') ): ?> class="active" <?php endif; ?>><a href="#reports-form-generated-reports" class="reports-form-generated-reports-tab-link" role="tab" data-toggle="tab" style="width: auto; padding-left: 10px; padding-right: 10px;"><?php echo trans('front.generated_reports'); ?></a></li>
-        <li><a href="#reports-form-report-logs" class="reports-form-report-logs-tab-link" role="tab" data-toggle="tab"><?php echo e(trans('front.report_logs'), false); ?></a></li>
-    </ul>
+    <!-- New Sidebar Layout Container -->
+    <div class="report-layout-container">
+        <!-- Left Sidebar (20% - Filters) -->
+        <div class="report-sidebar">
+            <div class="sidebar-header">
+                <h5><i class="icon reports"></i> Report Filters</h5>
+                <button type="button" class="sidebar-toggle" title="Collapse Sidebar">
+                    <i class="fa fa-chevron-left"></i>
+                </button>
+            </div>
+            <div class="sidebar-content">
+                <ul class="nav nav-tabs nav-default" role="tablist">
+            <?php if( Auth::User()->perm('reports', 'edit') ): ?>
+                <li class="active"><a href="#reports-form-reports" class="reports-form-reports-link" role="tab" data-toggle="tab"><?php echo trans('front.main'); ?></a></li>
+            <?php endif; ?>
+            <li <?php if( !Auth::User()->perm('reports', 'edit') ): ?> class="active" <?php endif; ?>><a href="#reports-form-generated-reports" class="reports-form-generated-reports-tab-link" role="tab" data-toggle="tab" style="width: auto; padding-left: 10px; padding-right: 10px;"><?php echo trans('front.generated_reports'); ?></a></li>
+            <li><a href="#reports-form-report-logs" class="reports-form-report-logs-tab-link" role="tab" data-toggle="tab"><?php echo e(trans('front.report_logs'), false); ?></a></li>
+        </ul>
 
     <div id="reports-modal">
     <?php echo Form::open(['route' => 'reports.store', 'method' => 'POST', 'id' => 'report_form']); ?>
@@ -286,7 +608,72 @@
         </div>
         <?php echo Form::close(); ?>
 
+        <?php $__env->startSection('buttons'); ?>
+        <button type="button" class="update_shidden" style=""></button>
+        <?php if( Auth::User()->perm('reports', 'edit') ): ?>
+            <div style="display: flex; justify-content: start;">
+                <button type="button" class="btn btn-action generate" data-action="<?php echo route('reports.update'); ?>"><?php echo trans('front.generate'); ?></button>
+                <button type="button" class="btn btn-primary show-report" data-action="<?php echo route('reports.show_data'); ?>" style="display: inline-block !important;">
+                    <i class="fa fa-file-text-o"></i> Show
+                </button>
+                <button type="button" class="btn btn-default save" data-action="<?php echo route('reports.store'); ?>"><?php echo trans('global.save'); ?></button>
+                <button type="button" class="btn btn-default new"><?php echo trans('front.new'); ?></button>
+                <button type="button" class="btn btn-default" data-dismiss="modal"><?php echo trans('global.cancel'); ?></button>
+            </div>
+            <?php else: ?>
+            <?php if( Auth::User()->perm('reports', 'view') ): ?>
+                <div style="display: flex; justify-content: start;">
+                    <button type="button" class="btn btn-primary show-report" data-action="<?php echo route('reports.show_data'); ?>" style="display: inline-block !important;">
+                        <i class="fa fa-file-text-o"></i> Show
+                    </button>
+                </div>
+                <button type="button" class="btn btn-default" data-dismiss="modal"><?php echo trans('global.cancel'); ?></button>
+            <?php endif; ?>
+        <?php endif; ?>
+        <?php $__env->stopSection(); ?>
     </div>
+            </div><!-- End sidebar-content -->
+        </div><!-- End report-sidebar -->
+
+        <!-- Main Content Area (80% - Report Display) -->
+        <div class="report-main-content">
+            <!-- Report Display Container -->
+            <div id="report-display-container">
+                <!-- Loading State -->
+                <div id="report-loading-overlay" style="display: none;">
+                    <div class="report-overlay-content">
+                        <i class="fa fa-spinner fa-spin fa-3x"></i>
+                        <p>Loading report data...</p>
+                    </div>
+                </div>
+                
+                <!-- Empty State -->
+                <div id="report-empty-overlay">
+                    <div class="report-overlay-content">
+                        <i class="fa fa-file-text-o fa-3x" style="color: #ccc;"></i>
+                        <h4>No Report Displayed</h4>
+                        <p>Select filters and click "Show" to display report data</p>
+                    </div>
+                </div>
+                
+                <!-- Error State -->
+                <div id="report-error-overlay" style="display: none;">
+                    <div class="report-overlay-content">
+                        <i class="fa fa-exclamation-triangle fa-3x" style="color: #d9534f;"></i>
+                        <h4>Error Loading Data</h4>
+                        <p id="report-error-message">An error occurred while loading the report.</p>
+                        <button type="button" class="btn btn-primary btn-sm" id="report-retry-btn">
+                            <i class="fa fa-refresh"></i> Retry
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Report Content -->
+                <div id="report-content"></div>
+            </div><!-- End report-display-container -->
+        </div><!-- End report-main-content -->
+    </div><!-- End report-layout-container -->
+
     <script>
         if ( typeof _static_reports_create === "undefined") {
             var _static_reports_create = true;
@@ -657,6 +1044,159 @@
 
         timeCon();
 
+        // ============================================
+        // Report Display Functionality
+        // ============================================
+        
+        var reportDisplay = {
+            isReportVisible: false,
+            currentHtml: null
+        };
+
+        // Sidebar Toggle Functionality
+        $(document).on('click', '.sidebar-toggle', function() {
+            $('.report-sidebar').toggleClass('collapsed');
+            var $icon = $(this).find('i');
+            
+            if ($('.report-sidebar').hasClass('collapsed')) {
+                $icon.removeClass('fa-chevron-left').addClass('fa-chevron-right');
+            } else {
+                $icon.removeClass('fa-chevron-right').addClass('fa-chevron-left');
+            }
+        });
+
+        // Show Report Button Click Handler
+        $(document).on('click', '#reports_create button.show-report:visible', function() {
+            var $button = $(this);
+            var $form = $('#report_form');
+            
+            // Validate required fields
+            var type = $form.find('select[name="type"]').val();
+            var dateFrom = $form.find('input[name="date_from"]').val();
+            var dateTo = $form.find('input[name="date_to"]').val();
+            
+            if (!type) {
+                alert('Please select a report type');
+                return;
+            }
+            
+            if (!dateFrom || !dateTo) {
+                alert('Please select date range');
+                return;
+            }
+            
+            // Serialize form data
+            var formData = $form.serialize();
+            var actionUrl = $button.data('action');
+            
+            // Show loading state
+            $button.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Loading...');
+            showReportLoadingState();
+            
+            // Make AJAX call
+            $.ajax({
+                type: 'POST',
+                url: actionUrl,
+                data: formData,
+                dataType: 'json',
+                success: function(response) {
+                    if (response.status === 1 && response.html) {
+                        // Display the rendered HTML
+                        showReportContent(response.html);
+                    } else {
+                        showReportErrorState(response.message || 'Failed to load report data');
+                    }
+                },
+                error: function(xhr) {
+                    var message = 'Error loading report data';
+                    try {
+                        var response = JSON.parse(xhr.responseText);
+                        message = response.message || message;
+                        
+                        // If there are validation errors, show them
+                        if (response.errors) {
+                            var errorMessages = [];
+                            $.each(response.errors, function(field, messages) {
+                                if (Array.isArray(messages)) {
+                                    errorMessages = errorMessages.concat(messages);
+                                } else {
+                                    errorMessages.push(messages);
+                                }
+                            });
+                            if (errorMessages.length > 0) {
+                                message = errorMessages.join('<br>');
+                            }
+                        }
+                    } catch(e) {
+                        console.error('Error parsing response:', e);
+                    }
+                    showReportErrorState(message);
+                },
+                complete: function() {
+                    $button.prop('disabled', false).html('<i class="fa fa-file-text-o"></i> Show');
+                }
+            });
+        });
+
+        // Overlay state management functions
+        function hideAllOverlays() {
+            $('#report-loading-overlay').hide();
+            $('#report-empty-overlay').hide();
+            $('#report-error-overlay').hide();
+        }
+
+        function showReportLoadingState() {
+            hideAllOverlays();
+            $('#report-content').removeClass('visible').html('');
+            $('#report-loading-overlay').show();
+        }
+
+        function showReportEmptyState(message) {
+            hideAllOverlays();
+            $('#report-content').removeClass('visible').html('');
+            if (message) {
+                $('#report-empty-overlay .report-overlay-content p').text(message);
+            }
+            $('#report-empty-overlay').show();
+        }
+
+        function showReportErrorState(message) {
+            hideAllOverlays();
+            $('#report-content').removeClass('visible').html('');
+            if (message) {
+                $('#report-error-message').html(message);
+            }
+            $('#report-error-overlay').show();
+        }
+
+        function showReportContent(html) {
+            hideAllOverlays();
+            $('#report-content').html(html).addClass('visible');
+            reportDisplay.isReportVisible = true;
+            reportDisplay.currentHtml = html;
+        }
+
+        // Retry button handler
+        $(document).on('click', '#report-retry-btn', function() {
+            $('#reports_create button.show-report:visible').click();
+        });
+
+        // Reset report when "New" button is clicked
+        $(document).on('click', '#reports_create button.new:visible', function() {
+            if (reportDisplay.isReportVisible) {
+                showReportEmptyState('Select filters and click "Show" to display report data');
+                reportDisplay.isReportVisible = false;
+                reportDisplay.currentHtml = null;
+            }
+        });
+
+        // Handle modal close
+        $(document).on('hidden.bs.modal', '#reports_create', function() {
+            showReportEmptyState('Select filters and click "Show" to display report data');
+            reportDisplay.isReportVisible = false;
+            reportDisplay.currentHtml = null;
+        });
+
         function test_ftp() {
             let msgPanel = $('#test_ftp_upload');
             let testBtn = $('#test_ftp_btn');
@@ -693,13 +1233,6 @@
     </script>
 <?php $__env->stopSection(); ?>
 
-<?php $__env->startSection('buttons'); ?>
-    <button type="button" class="update_hidden" style="display: none;"></button>
-    <?php if( Auth::User()->perm('reports', 'edit') ): ?>
-        <button type="button" class="btn btn-action generate" data-action="<?php echo route('reports.update'); ?>"><?php echo trans('front.generate'); ?></button>
-        <button type="button" class="btn btn-default save" data-action="<?php echo route('reports.store'); ?>"><?php echo trans('global.save'); ?></button>
-        <button type="button" class="btn btn-default new"><?php echo trans('front.new'); ?></button>
-    <?php endif; ?>
-    <button type="button" class="btn btn-default" data-dismiss="modal"><?php echo trans('global.cancel'); ?></button>
-<?php $__env->stopSection(); ?>
+
+
 <?php echo $__env->make('Frontend.Layouts.modal', \Illuminate\Support\Arr::except(get_defined_vars(), ['__data', '__path']))->render(); ?><?php /**PATH C:\laragon6\www\saudix\Tobuli/Views/Frontend/Reports/create.blade.php ENDPATH**/ ?>
