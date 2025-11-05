@@ -9,10 +9,12 @@ class DeviceGroupFormValidator extends Validator {
      */
     public $rules = [
         'create' => [
-            'title'   => 'required',
+            'title'     => 'required',
+            'branch_id' => 'nullable|exists:branches,id',
         ],
         'update' => [
-            'title'   => 'required',
+            'title'     => 'required',
+            'branch_id' => 'nullable|exists:branches,id',
         ]
     ];
 

@@ -72,8 +72,8 @@ class DevicesController extends Controller
     }
 
     public function edit($id = NULL, $admin = FALSE) {
-        $data = DeviceModalHelper::editData();
 
+        $data = DeviceModalHelper::editData();
         $view = $data['item']->isBeacon() ? 'front::Devices.edit_beacon' : 'front::Devices.edit';
 
         return is_array($data) && !$this->api

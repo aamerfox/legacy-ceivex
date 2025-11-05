@@ -1,5 +1,45 @@
+
 <div class="tab-pane-header">
     <div class="form">
+        <div class="input-group">
+            <div class="form-group">
+                <label for="filter_company">{{ trans('front.company') }}</label>
+                {!! Form::select('company_id', $companies ?? [], null, [
+                    'class'       => 'form-control',
+                    'id'          => 'filter_company',
+                    'placeholder' => trans('front.select_company'),
+                ]) !!}
+            </div>
+
+            <div class="form-group">
+                <label for="filter_branch">{{ trans('front.branch') }}</label>
+                {!! Form::select('branch_id', $branches ?? [], null, [
+                    'class'       => 'form-control',
+                    'id'          => 'filter_branch',
+                    'placeholder' => trans('front.select_branch'),
+                ]) !!}
+            </div>
+
+            <div class="form-group">
+                <label for="filter_group">{{ trans('front.group') }}</label>
+                {!! Form::select('device_group_id', $deviceGroups ?? [], null, [
+                    'class'       => 'form-control',
+                    'id'          => 'filter_group',
+                    'placeholder' => trans('front.select_group'),
+                ]) !!}
+            </div>
+
+            <div class="form-group">
+                <label for="filter_device">{{ trans('front.device') }}</label>
+                {!! Form::select('device_id', $devicesOptions ?? [], null, [
+                    'class'       => 'form-control',
+                    'id'          => 'filter_device',
+                    'placeholder' => trans('front.select_device'),
+                ]) !!}
+            </div>
+        </div>
+
+
         <div class="input-group">
             <div class="form-group search">
                 {!!Form::text('search', null, ['class' => 'form-control', 'placeholder' => trans('front.search'), 'autocomplete' => 'off'])!!}

@@ -1,3 +1,5 @@
+@yield('head')
+
 <div class="modal-dialog @yield('modal_class')">
     <div class="modal-content">
         <div class="modal-header">
@@ -7,15 +9,16 @@
         <div class="modal-body">
             @yield('body')
             @section('content')
-            @show
-        </div>
-        <div class="modal-footer">
             <div class="buttons">
                 @section('buttons')
                     <button type="button" class="btn btn-action" data-submit="modal">{!!trans('global.save')!!}</button>
                     <button type="button" class="btn btn-default" data-dismiss="modal">{!!trans('global.cancel')!!}</button>
                 @show
             </div>
+            @show
+        </div>
+        <div class="modal-footer">
+            
         </div>
     </div>
 

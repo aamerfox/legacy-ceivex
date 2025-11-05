@@ -15,12 +15,13 @@ class CompaniesController extends Controller
     {
         $input = $request->all();
 
-        $sort = $input['sorting'] ?? ['sort_by' => 'name', 'sort' => 'asc'];
+        $sortBy = $input['sorting']['sort_by'] ?? 'name';
+        $sortDir = $input['sorting']['sort'] ?? 'asc';
 
         $items = Company::userAccessible($this->user)
             ->search($input['search_phrase'] ?? null)
             ->filter($input)
-            ->toPaginator($input['limit'] ?? 50, $sort['sort_by'], $sort['sort']);
+            ->toPaginator($input['limit'] ?? 50, $sortBy, $sortDir);
 
         return $this->api
             ? $items

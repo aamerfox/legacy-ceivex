@@ -451,6 +451,7 @@ return array(
         'personal_code' => 'Personal code',
         'birth_date' => 'Birth date',
         'company_id' => 'Company',
+        'branch_id' => 'Branch',
         'registration_code' => 'Registration code',
         'vat_number' => 'VAT number',
         'address' => 'Address',

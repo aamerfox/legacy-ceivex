@@ -1,6 +1,8 @@
 /.idea
 /.idea/*
 /vendor
+/storage
+/storage/*
 /node_modules
 /node_modules/*
 .env
@@ -12,3 +14,4 @@ _ide_helper.php
 /socket/node_modules/*
 .phpstorm.meta.php
 _ide_helper_models.php
+/storage

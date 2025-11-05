@@ -153,7 +153,9 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         'fuel_detect_sec_after_stop',
         'lbs',
         'custom_data',
-        'authentication'
+        'authentication',
+        'company_id',
+        'branch_id'
     );
 
     protected $appends = [
@@ -502,6 +504,16 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
     public function sentCommands()
     {
         return $this->belongsTo(SentCommand::class, 'imei', 'device_imei');
+    }
+
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function setDeviceTypeIdAttribute($value)

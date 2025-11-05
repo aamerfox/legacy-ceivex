@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use CustomFacades\ModalHelpers\ReportModalHelper;
 use CustomFacades\ModalHelpers\ReportLogModalHelper;
 use Tobuli\Entities\Report;
+use Tobuli\Exceptions\ValidationException;
 use Tobuli\Reports\ReportManager;
 use Tobuli\Services\EntityLoader\UserDevicesGroupLoader;
 
@@ -42,6 +43,89 @@ class ReportsController extends Controller
         $data = ReportModalHelper::generate();
 
         return isset($this->data['generate']) ? $data : response()->json($data);
+    }
+
+    public function showReportData()
+    {
+        try {
+            $html = ReportModalHelper::generateForDisplay();
+            return response()->json([
+                'status' => 1,
+                'html' => $html
+            ]);
+        } catch (ValidationException $e) {
+            // Handle validation errors
+            $errors = $e->getErrors();
+            $messages = [];
+            
+            if ($errors) {
+                if (method_exists($errors, 'all')) {
+                    $messages = $errors->all();
+                } elseif (method_exists($errors, 'toArray')) {
+                    $errorArray = $errors->toArray();
+                    foreach ($errorArray as $field => $fieldErrors) {
+                        if (is_array($fieldErrors)) {
+                            $messages = array_merge($messages, $fieldErrors);
+                        } else {
+                            $messages[] = $fieldErrors;
+                        }
+                    }
+                } elseif (is_array($errors)) {
+                    foreach ($errors as $field => $fieldErrors) {
+                        if (is_array($fieldErrors)) {
+                            $messages = array_merge($messages, $fieldErrors);
+                        } else {
+                            $messages[] = $fieldErrors;
+                        }
+                    }
+                } elseif (is_string($errors)) {
+                    $messages = [$errors];
+                }
+            }
+            
+            $message = !empty($messages) ? implode(', ', $messages) : 'Validation failed. Please check the form data.';
+            
+            \Log::warning('Report validation error: ' . $message);
+            
+            // Convert errors to array for JSON response
+            $errorsArray = null;
+            if ($errors) {
+                if (method_exists($errors, 'toArray')) {
+                    $errorsArray = $errors->toArray();
+                } elseif (is_array($errors)) {
+                    $errorsArray = $errors;
+                } elseif (is_object($errors)) {
+                    $errorsArray = (array) $errors;
+                }
+            }
+            
+            return response()->json([
+                'status' => 0,
+                'message' => $message,
+                'errors' => $errorsArray
+            ], 400);
+        } catch (\Exception $e) {
+            \Log::error('Report show data error: ' . $e->getMessage(), [
+                'trace' => $e->getTraceAsString(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine()
+            ]);
+            
+            $message = $e->getMessage();
+            if (empty($message)) {
+                $message = 'An error occurred while generating the report. Please check the form data and try again.';
+            }
+            
+            return response()->json([
+                'status' => 0,
+                'message' => $message,
+                'error' => config('app.debug') ? [
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine(),
+                    'trace' => $e->getTraceAsString()
+                ] : null
+            ], 400);
+        }
     }
 
     public function doDestroy($id)

@@ -2,6 +2,7 @@
 
 
 use Tobuli\Traits\Searchable;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class DeviceGroup extends AbstractGroup
@@ -10,7 +11,7 @@ class DeviceGroup extends AbstractGroup
 
 	protected $table = 'device_groups';
 
-    protected $fillable = ['title', 'user_id', 'open'];
+    protected $fillable = ['title', 'user_id', 'branch_id', 'open'];
 
     public $timestamps = false;
 
@@ -18,6 +19,13 @@ class DeviceGroup extends AbstractGroup
     {
         return $this->devices();
     }
+
+    public function devicesForSidebar(): BelongsToMany
+    {
+        return $this->belongsToMany(Device::class, 'user_device_pivot', 'group_id', 'device_id')
+            ->orderBy('devices.name');
+    }
+
 
     public function itemsVisible()
     {
@@ -32,6 +40,8 @@ class DeviceGroup extends AbstractGroup
             $devices->where('user_device_pivot.user_id', $this->user_id);
 
         return $devices;
+
+
     }
 
     public function devicesVisible(): BelongsToMany
@@ -42,5 +52,10 @@ class DeviceGroup extends AbstractGroup
     public function forwards(): BelongsToMany
     {
         return $this->belongsToMany(Forward::class, 'device_group_forward', 'group_id', 'forward_id');
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 }
