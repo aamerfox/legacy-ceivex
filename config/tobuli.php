@@ -1570,5 +1570,6 @@ return [
         \Tobuli\Reports\Reports\RoutesReport::TYPE_ID => ['status' => true],
         \Tobuli\Reports\Reports\RoutesSummarizedReport::TYPE_ID => ['status' => true],
         \Tobuli\Reports\Reports\UsersDevicesReport::TYPE_ID => ['status' => false],
+        \Tobuli\Reports\Reports\DaywiseDistanceReport::TYPE_ID => ['status' => true],
     ],
 ];
