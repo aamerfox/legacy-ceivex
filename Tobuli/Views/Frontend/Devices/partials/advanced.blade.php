@@ -63,6 +63,24 @@
             {!!Form::text('device_model', $item->device_model, ['class' => 'form-control'] + ( ! Auth::user()->can('edit', $item, 'device_model') ? ['disabled' => 'disabled'] : []))!!}
         </div>
         @endif
+        @if(Auth::user()->can('view', $item, 'vehicle_type'))
+        <div class="form-group">
+            {!!Form::label('vehicle_type', trans('validation.attributes.vehicle_type').':')!!}
+            {!!Form::text('vehicle_type', $item->vehicle_type, ['class' => 'form-control'] + ( ! Auth::user()->can('edit', $item, 'vehicle_type') ? ['disabled' => 'disabled'] : []))!!}
+        </div>
+        @endif
+        @if(Auth::user()->can('view', $item, 'vehicle_brand'))
+        <div class="form-group">
+            {!!Form::label('vehicle_brand', trans('validation.attributes.vehicle_brand').':')!!}
+            {!!Form::text('vehicle_brand', $item->vehicle_brand, ['class' => 'form-control'] + ( ! Auth::user()->can('edit', $item, 'vehicle_brand') ? ['disabled' => 'disabled'] : []))!!}
+        </div>
+        @endif
+        @if(Auth::user()->can('view', $item, 'vehicle_model'))
+        <div class="form-group">
+            {!!Form::label('vehicle_model', trans('validation.attributes.vehicle_model').':')!!}
+            {!!Form::text('vehicle_model', $item->vehicle_model, ['class' => 'form-control'] + ( ! Auth::user()->can('edit', $item, 'vehicle_model') ? ['disabled' => 'disabled'] : []))!!}
+        </div>
+        @endif
     </div>
     <div class="col-sm-6">
         @if($additional_fields_on && Auth::user()->can('view', $item, 'installation_date'))
