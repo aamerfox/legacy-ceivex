@@ -1280,4 +1280,9 @@ return array(
     'global_gprs_templates' => 'قوالب GPRS العالمية',
     'global_sms_templates' => 'قوالب الرسائل القصيرة العالمية',
     'video' => 'فيديو',
+    'select_company' => 'اختر الشركة',
+    'select_branch' => 'اختر الشركة',
+    'select_group' => 'اختر الشركة',
+    'select_device' => 'اختر الشركة',
+
 );

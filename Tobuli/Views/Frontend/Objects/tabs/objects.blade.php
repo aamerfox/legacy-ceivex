@@ -1,7 +1,7 @@
 
 <div class="tab-pane-header">
     <div class="form">
-        <div class="input-group">
+        <div class="input-group " style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; width: 100% !important;">
             <div class="form-group">
                 <label for="filter_company">{{ trans('front.company') }}</label>
                 {!! Form::select('company_id', $companies ?? [], null, [
@@ -19,6 +19,9 @@
                     'placeholder' => trans('front.select_branch'),
                 ]) !!}
             </div>
+        </div>
+
+        <div class="input-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; width: 100% !important;">
 
             <div class="form-group">
                 <label for="filter_group">{{ trans('front.group') }}</label>
