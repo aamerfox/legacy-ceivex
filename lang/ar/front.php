@@ -724,6 +724,7 @@ return array(
     'expenses' => 'نفقات',
     'show_all' => 'عرض الكل',
     'speed_report' => 'تقرير السرعة',
+    'distance_report' => 'تقرير المسافة',
     'drives_and_stops_simplified' => 'محركات وتوقف / المبسطة',
     'travel_sheet_custom' => 'ورقة سفر مخصصة',
     'time_at_location' => 'الوقت في الموقع',

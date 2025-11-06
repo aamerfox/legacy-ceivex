@@ -722,6 +722,7 @@ return [
     'expenses' => 'Expenses',
     'show_all' => 'Show all',
     'speed_report' => 'Speed report',
+    'distance_report' => 'Distance report',
     'drives_and_stops_simplified' => 'Drives and stops / Simplified',
     'travel_sheet_custom' => 'Trip Report Detailed',
     'time_at_location' => 'Time at location',
