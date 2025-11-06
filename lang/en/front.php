@@ -1030,6 +1030,7 @@ return [
     'odometer_daily' => 'Distance daily',
     'driver_daily_distance' => 'Driver daily distance',
     'daywise_distance_report' => 'Daywise Distance Report',
+    'trip_summary_report' => 'Trip Summary Report',
     'login_time_restricted_until' => 'Login time restricted until :datetime',
     'login_periods' => 'Login periods',
     'forward_semicolon' => 'For multiple servers separate them via semicolon ex.: 10.0.0.0:6001;10.0.0.1:6001',
