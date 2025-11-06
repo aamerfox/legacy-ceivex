@@ -2,241 +2,277 @@
 
 @section('content')
     @foreach ($report->getItems() as $item)
-
         <div class="panel panel-default">
             @include('Frontend.Reports.partials.item_heading')
 
-            @php
-                $rows   = data_get($item, 'table.rows', []);
-                $row    = $rows[0] ?? [];
-                $meta   = data_get($item, 'meta', []);
-                $totals = data_get($item, 'totals', []);
-
-                $runPct  = (float) data_get($row, 'running_vs_stop.running_percent', 0);
-                $stopPct = (float) data_get($row, 'running_vs_stop.stop_percent', 0);
-                // Clamp (just in case)
-                $runPct  = max(0, min(100, $runPct));
-                $stopPct = max(0, min(100, $stopPct));
-            @endphp
-
-            {{-- Meta strip (e.g., Device name) --}}
+            {{-- Meta strip (safe) --}}
+            @php $meta = data_get($item, 'meta', []); @endphp
             @if(!empty($meta))
                 <div class="panel-heading" style="font-weight:600;">
                     @foreach ($meta as $m)
+                        @php
+                            $mTitle = is_array($m) ? ($m['title'] ?? ($m['key'] ?? 'Meta')) : 'Meta';
+                            $mValue = is_array($m) ? ($m['value'] ?? '') : (string) $m;
+                        @endphp
                         <span class="label label-default" style="margin-right:8px;">
-                        {{ $m['title'] ?? $m['key'] ?? 'Meta' }}:
-                        <strong>{{ $m['value'] ?? '' }}</strong>
+                        {{ $mTitle }}: <strong>{{ $mValue }}</strong>
                     </span>
                     @endforeach
                 </div>
             @endif
 
-            <div class="panel-body no-padding">
-                <div class="table-responsive" style="max-width:100%; overflow-x:auto;">
-                    <style>
-                        .ts-table { min-width: 1400px; } /* horizontal scroll on small screens */
-                        .ts-prog {
-                            display:flex; width:140px; height:10px; border-radius:6px;
-                            overflow:hidden; background:#eee; border:1px solid #ddd;
-                            align-items:stretch;
-                        }
-                        .ts-prog > span { display:block; height:100%; }
-                        .ts-prog .run  { width: {{ $runPct }}%; }
-                        .ts-prog .stop { width: {{ $stopPct }}%; }
-                        /* Colors left to default bootstrap palette-like tones */
-                        .ts-prog .run  { background:#3cba54; }   /* green */
-                        .ts-prog .stop { background:#db3236; }   /* red   */
+            @php $rows = data_get($item, 'table.rows', []); @endphp
+            @if (!empty($rows))
+                <div class="panel-body no-padding">
+                    <div class="table-responsive" style="max-width:100%; overflow-x:auto;">
+                        <style>
+                            .ts-table { min-width: 1400px; }
+                            .ts-prog {
+                                display:flex; width:140px; height:10px; border-radius:6px;
+                                overflow:hidden; background:#eee; border:1px solid #ddd;
+                                align-items:stretch;
+                            }
+                            .ts-prog > span { display:block; height:100%; }
+                            .ts-prog .run  { background:#3cba54; }  /* green */
+                            .ts-prog .stop { background:#db3236; }  /* red   */
+                            .ts-meta { font-size:12px; color:#666; }
+                            .ts-subtable { background:#fafafa; }
+                        </style>
 
-                        .ts-subtable { background:#fafafa; }
-                        .ts-meta { font-size:12px; color:#666; }
-                    </style>
-
-                    {{-- MAIN SUMMARY TABLE --}}
-                    <table class="table table-hover table-bordered ts-table">
-                        <thead>
-                        <tr class="info">
-                            <th>{{ trans('front.department') }}</th>
-                            <th>{{ trans('front.object') }}</th>
-                            <th>{{ trans('validation.attributes.vehicle_brand') }}</th>
-                            <th>{{ trans('validation.attributes.vehicle_model') }}</th>
-                            <th>{{ trans('front.driver') }}</th>
-                            <th>IMEI</th>
-                            <th>{{ trans('front.distance') }}</th>
-                            <th>{{ trans('front.running') }}</th>
-                            <th>{{ trans('front.idle') }}</th>
-                            <th>{{ trans('front.stop') }}</th>
-                            <th>{{ trans('front.inactive') }}</th>
-                            <th>{{ trans('front.work') }}</th>
-                            <th>{{ trans('front.working_days') }}</th>
-                            <th class="text-center">{{ trans('front.running_vs_stop') }}</th>
-                            <th>{{ trans('front.first_ignition_on_time') }}</th>
-                            <th>{{ trans('front.first_ignition_on_location') }}</th>
-                            <th>{{ trans('front.last_ignition_off_time') }}</th>
-                            <th>{{ trans('front.last_ignition_off_location') }}</th>
-                            <th>{{ trans('front.speed') }} AVG</th>
-                            <th>{{ trans('front.speed') }} MAX</th>
-                            <th>{{ trans('front.cost_based_on') }} ({{ trans('front.distance') }})</th>
-                            <th>{{ trans('front.cost_based_on') }} ({{ trans('front.duration') }})</th>
-                            <th>{{ trans('global.immobility') }}</th>
-                            <th>{{ trans('front.over_speed') }}</th>
-                            <th>{{ trans('front.alerts') }}</th>
-                            <th>{{ trans('front.approxi_toll_cost') }}</th>
-                            <th>{{ trans('front.no_of_trip') }}</th>
-                            <th>{{ trans('front.playback') }}</th>
-                        </tr>
-                        </thead>
-
-                        <tbody>
-                        @if($row)
-                            <tr>
-                                <td>{{ $row['department'] ?? '-' }}</td>
-                                <td>{{ $row['object'] ?? '-' }}</td>
-                                <td>{{ $row['vehicle_brand'] ?? '-' }}</td>
-                                <td>{{ $row['vehicle_model'] ?? '-' }}</td>
-                                <td>{{ $row['driver'] ?? '-' }}</td>
-                                <td>{{ $row['imei_no'] ?? '-' }}</td>
-                                <td class="text-right">{{ $row['distance'] ?? '-' }}</td>
-                                <td>{{ $row['running'] ?? '-' }}</td>
-                                <td>{{ $row['idle'] ?? '-' }}</td>
-                                <td>{{ $row['stop'] ?? '-' }}</td>
-                                <td>{{ $row['inactive'] ?? '-' }}</td>
-                                <td>{{ $row['work'] ?? '-' }}</td>
-                                <td class="text-center">{{ $row['working_days'] ?? '-' }}</td>
-                                <td class="text-center" style="vertical-align:middle;">
-                                    <div class="ts-prog" title="Run {{ $runPct }}% / Stop {{ $stopPct }}%">
-                                        <span class="run"></span>
-                                        <span class="stop"></span>
-                                    </div>
-                                    <div class="ts-meta">
-                                        {{ number_format($runPct,1) }}% / {{ number_format($stopPct,1) }}%
-                                    </div>
-                                </td>
-                                <td>{{ $row['first_ignition_on_time'] ?? '-' }}</td>
-                                <td>{!! $row['first_ignition_on_location'] ?? '-' !!}</td>
-                                <td>{{ $row['last_ignition_off_time'] ?? '-' }}</td>
-                                <td>{!! $row['last_ignition_off_location'] ?? '-' !!}</td>
-                                <td class="text-right">{{ isset($row['speed_avg']) ? (is_numeric($row['speed_avg']) ? number_format($row['speed_avg']) : $row['speed_avg']) : '-' }}</td>
-                                <td class="text-right">{{ isset($row['speed_max']) ? (is_numeric($row['speed_max']) ? number_format($row['speed_max']) : $row['speed_max']) : '-' }}</td>
-                                <td>{{ $row['cost_based_on_distance'] ?? 'NA' }}</td>
-                                <td>{{ $row['cost_based_on_duration'] ?? 'NA' }}</td>
-                                <td class="text-center">{{ $row['immobility'] ?? 0 }}</td>
-                                <td class="text-center">{{ $row['over_speed'] ?? 0 }}</td>
-                                <td class="text-center">{{ $row['alerts'] ?? 0 }}</td>
-                                <td class="text-right">{{ $row['approx_toll_cost'] ?? '0.00' }}</td>
-                                <td class="text-center">{{ $row['no_of_trip'] ?? 0 }}</td>
-                                <td>
-                                    @if(!empty($row['playback']))
-                                        <a href="{{ $row['playback'] }}" target="_blank">{{ trans('front.open') }}</a>
-                                    @else
-                                        -
-                                    @endif
-                                </td>
-                            </tr>
-                        @else
-                            <tr><td colspan="28" class="text-center text-muted">{{ trans('front.no_data') }}</td></tr>
-                        @endif
-                        </tbody>
-                    </table>
-
-                    {{-- OPTIONAL: Totals summary line (from $item["totals"]) --}}
-                    @if(!empty($totals))
-                        <table class="table table-bordered" style="margin-top:10px;">
-                            <tbody>
-                            <tr class="active">
-                                @foreach ($totals as $t)
-                                    <td>
-                                        <strong>{{ $t['title'] ?? '' }}:</strong>
-                                        <span>{{ $t['value'] ?? '' }}</span>
-                                    </td>
-                                @endforeach
-                            </tr>
-                            </tbody>
-                        </table>
-                    @endif
-
-                    {{-- NESTED TRIPS (if provided) --}}
-                    @if(!empty($row['trips']))
-                        <table class="table table-bordered table-striped ts-subtable" style="margin-top:15px;">
+                        <table class="table table-hover table-bordered ts-table">
                             <thead>
-                            <tr class="warning">
-                                <th>{{ trans('front.start_time') }}</th>
-                                <th>{{ trans('front.start_location') }}</th>
-                                <th>{{ trans('front.start_odometer') }}</th>
-                                <th>{{ trans('front.start_coordinate') }}</th>
-
-                                <th>{{ trans('front.end_time') }}</th>
-                                <th>{{ trans('front.end_location') }}</th>
-                                <th>{{ trans('front.end_odometer') }}</th>
-                                <th>{{ trans('front.end_coordinate') }}</th>
-
+                            <tr class="info">
+                                <th>{{ trans('front.department') }}</th>
+                                <th>{{ trans('front.object') }}</th>
+                                <th>{{ trans('validation.attributes.vehicle_brand') }}</th>
+                                <th>{{ trans('validation.attributes.vehicle_model') }}</th>
                                 <th>{{ trans('front.driver') }}</th>
-                                <th class="text-right">{{ trans('front.distance') }}</th>
-                                <th class="text-center">{{ trans('front.running_vs_stop') }}</th>
+                                <th>IMEI</th>
+                                <th>{{ trans('front.distance') }}</th>
                                 <th>{{ trans('front.running') }}</th>
                                 <th>{{ trans('front.idle') }}</th>
-                                <th>{{ trans('front.work') }}</th>
-                                <th>{{ trans('front.inactive') }}</th>
                                 <th>{{ trans('front.stop') }}</th>
+                                <th>{{ trans('front.inactive') }}</th>
+                                <th>{{ trans('front.work') }}</th>
+                                <th>{{ trans('front.working_days') }}</th>
+                                <th class="text-center">{{ trans('front.running_vs_stop') }}</th>
+                                <th>{{ trans('front.first_ignition_on_time') }}</th>
+                                <th>{{ trans('front.first_ignition_on_location') }}</th>
+                                <th>{{ trans('front.last_ignition_off_time') }}</th>
+                                <th>{{ trans('front.last_ignition_off_location') }}</th>
                                 <th>{{ trans('front.speed') }} AVG</th>
                                 <th>{{ trans('front.speed') }} MAX</th>
+                                <th>{{ trans('front.cost_based_on') }} ({{ trans('front.distance') }})</th>
+                                <th>{{ trans('front.cost_based_on') }} ({{ trans('front.duration') }})</th>
                                 <th>{{ trans('front.over_speed') }}</th>
                                 <th>{{ trans('front.alerts') }}</th>
-                                <th>{{ trans('front.approxi_toll_cost') }}</th>
-                                <th>{{ trans('front.show_path') }}</th>
+                                <th>{{ trans('front.no_of_trip') }}</th>
+                                <th>{{ trans('front.playback') }}</th>
                             </tr>
                             </thead>
+
                             <tbody>
-                            @foreach ($row['trips'] as $t)
+                            @foreach ($rows as $row)
                                 @php
-                                    $tRunPct  = (float) data_get($t, 'running_vs_stop.running_percent', 0);
-                                    $tStopPct = (float) data_get($t, 'running_vs_stop.stop_percent', 0);
-                                    $tRunPct  = max(0, min(100, $tRunPct));
-                                    $tStopPct = max(0, min(100, $tStopPct));
+                                    // Numbers with safe defaults (no big @php block above; just per-row tiny casts)
+                                    $runPct  = (float) data_get($row, 'running_vs_stop.running_percent', 0);
+                                    $stopPct = (float) data_get($row, 'running_vs_stop.stop_percent', 0);
+                                    $runPct  = max(0, min(100, $runPct));
+                                    $stopPct = max(0, min(100, $stopPct));
+
+                                    // Simple value getter that never returns arrays in {{ ... }}
+                                    $s = fn($v) => is_array($v) ? '-' : ($v ?? '-');
                                 @endphp
                                 <tr>
-                                    <td>{{ $t['start_time'] ?? '-' }}</td>
-                                    <td>{{ $t['start_location'] ?? '-' }}</td>
-                                    <td>{{ $t['start_odometer'] ?? '-' }}</td>
-                                    <td>{{ $t['start_coordinate'] ?? '-' }}</td>
+                                    <td>{{ $s($row['department'] ?? null) }}</td>
+                                    <td>{{ $s($row['object'] ?? null) }}</td>
+                                    <td>{{ $s($row['vehicle_brand'] ?? null) }}</td>
+                                    <td>{{ $s($row['vehicle_model'] ?? null) }}</td>
+                                    <td>{{ $s($row['driver'] ?? null) }}</td>
+                                    <td>{{ $s($row['imei_no'] ?? null) }}</td>
+                                    <td class="text-right">{{ $s($row['distance'] ?? null) }}</td>
+                                    <td>{{ $s($row['running'] ?? null) }}</td>
+                                    <td>{{ $s($row['idle'] ?? null) }}</td>
+                                    <td>{{ $s($row['stop'] ?? null) }}</td>
+                                    <td>{{ $s($row['inactive'] ?? null) }}</td>
+                                    <td>{{ $s($row['work'] ?? null) }}</td>
+                                    <td class="text-center">{{ $s($row['working_days'] ?? null) }}</td>
 
-                                    <td>{{ $t['end_time'] ?? '-' }}</td>
-                                    <td>{{ $t['end_location'] ?? '-' }}</td>
-                                    <td>{{ $t['end_odometer'] ?? '-' }}</td>
-                                    <td>{{ $t['end_coordinate'] ?? '-' }}</td>
-
-                                    <td>{{ $t['driver'] ?? '-' }}</td>
-                                    <td class="text-right">{{ $t['distance'] ?? '-' }}</td>
-                                    <td class="text-center">
-                                        <div class="ts-prog" title="Run {{ $tRunPct }}% / Stop {{ $tStopPct }}%">
-                                            <span class="run"  style="width:{{ $tRunPct }}%"></span>
-                                            <span class="stop" style="width:{{ $tStopPct }}%"></span>
-                                        </div>
+                                    <td class="text-center" style="vertical-align:middle;">
+                                        @if(is_array($row['running_vs_stop'] ?? null))
+                                            <div class="ts-prog" title="Run {{ $runPct }}% / Stop {{ $stopPct }}%">
+                                                <span class="run"  style="width: {{ $runPct }}%"></span>
+                                                <span class="stop" style="width: {{ $stopPct }}%"></span>
+                                            </div>
+                                            <div class="ts-meta">
+                                                {{ number_format($runPct,1) }}% / {{ number_format($stopPct,1) }}%
+                                            </div>
+                                        @else
+                                            -
+                                        @endif
                                     </td>
-                                    <td>{{ $t['running'] ?? '-' }}</td>
-                                    <td>{{ $t['idle'] ?? '-' }}</td>
-                                    <td>{{ $t['work'] ?? '-' }}</td>
-                                    <td>{{ $t['inactive'] ?? '-' }}</td>
-                                    <td>{{ $t['stop'] ?? '-' }}</td>
-                                    <td>{{ $t['speed_avg'] ?? '-' }}</td>
-                                    <td>{{ $t['speed_max'] ?? '-' }}</td>
-                                    <td>{{ $t['over_speed'] ?? 0 }}</td>
-                                    <td>{{ $t['alerts'] ?? 0 }}</td>
-                                    <td>{{ $t['approx_toll_cost'] ?? '0.00' }}</td>
+
+                                    <td>{{ $s($row['first_ignition_on_time'] ?? null) }}</td>
+                                    <td>{!! $row['first_ignition_on_location'] ?? '-' !!}</td>
+                                    <td>{{ $s($row['last_ignition_off_time'] ?? null) }}</td>
+                                    <td>{!! $row['last_ignition_off_location'] ?? '-' !!}</td>
+
+                                    <td class="text-right">
+                                        @php $avg = $row['speed_avg'] ?? null; @endphp
+                                        {{ is_numeric($avg) ? number_format($avg) : $s($avg) }}
+                                    </td>
+                                    <td class="text-right">
+                                        @php $max = $row['speed_max'] ?? null; @endphp
+                                        {{ is_numeric($max) ? number_format($max) : $s($max) }}
+                                    </td>
+
+                                    <td>{{ $s($row['cost_based_on_distance'] ?? 'NA') }}</td>
+                                    <td>{{ $s($row['cost_based_on_duration'] ?? 'NA') }}</td>
+                                    <td class="text-center">{{ (int) ($row['over_speed'] ?? 0) }}</td>
+                                    <td class="text-center">{{ (int) ($row['alerts'] ?? 0) }}</td>
+                                    <td class="text-center">{{ (int) ($row['no_of_trip'] ?? 0) }}</td>
                                     <td>
-                                        @if(!empty($t['show_path_url']))
-                                            <a href="{{ $t['show_path_url'] }}" target="_blank">{{ trans('front.view') }}</a>
+                                        @php $pb = $row['playback'] ?? null; @endphp
+                                        @if(is_string($pb) && strlen($pb))
+                                            <a href="{{ $pb }}" target="_blank">{{ trans('front.open') }}</a>
                                         @else
                                             -
                                         @endif
                                     </td>
                                 </tr>
+
+                                {{-- Nested trips (optional) --}}
+                                @php $trips = data_get($row, 'trips', []); @endphp
+                                @if(!empty($trips))
+                                    <tr>
+                                        <td colspan="26" style="padding:0;">
+                                            <table class="table table-bordered table-striped ts-subtable" style="margin:0;">
+                                                <thead>
+                                                <tr class="warning">
+                                                    <th>{{ trans('front.start_time') }}</th>
+                                                    <th>{{ trans('front.start_location') }}</th>
+                                                    <th>{{ trans('front.start_odometer') }}</th>
+                                                    <th>{{ trans('front.start_coordinate') }}</th>
+                                                    <th>{{ trans('front.end_time') }}</th>
+                                                    <th>{{ trans('front.end_location') }}</th>
+                                                    <th>{{ trans('front.end_odometer') }}</th>
+                                                    <th>{{ trans('front.end_coordinate') }}</th>
+                                                    <th>{{ trans('front.driver') }}</th>
+                                                    <th class="text-right">{{ trans('front.distance') }}</th>
+                                                    <th class="text-right">{{ trans('front.total_distance') }}</th>
+                                                    <th class="text-center">{{ trans('front.running_vs_stop') }}</th>
+                                                    <th>{{ trans('front.running') }}</th>
+                                                    <th>{{ trans('front.idle') }}</th>
+                                                    <th>{{ trans('front.work') }}</th>
+                                                    <th>{{ trans('front.inactive') }}</th>
+                                                    <th>{{ trans('front.stop') }}</th>
+                                                    <th>{{ trans('front.speed') }} AVG</th>
+                                                    <th>{{ trans('front.speed') }} MAX</th>
+                                                    <th>{{ trans('front.cost_based_on') }} ({{ trans('front.distance') }})</th>
+                                                    <th>{{ trans('front.cost_based_on') }} ({{ trans('front.duration') }})</th>
+                                                    <th>{{ trans('front.over_speed') }}</th>
+                                                    <th>{{ trans('front.alerts') }}</th>
+                                                    <th>{{ trans('front.show_path') }}</th>
+                                                </tr>
+                                                </thead>
+                                                <tbody>
+                                                @foreach ($trips as $i => $t)
+                                                    @php
+                                                        $tRun = (float) data_get($t, 'running_vs_stop.running_percent', 0);
+                                                        $tStop= (float) data_get($t, 'running_vs_stop.stop_percent', 0);
+                                                        $tRun = max(0, min(100, $tRun));
+                                                        $tStop= max(0, min(100, $tStop));
+                                                        $isLast = $i === array_key_last($trips);
+                                                    @endphp
+                                                    <tr>
+                                                        <td>{{ $s($t['start_time'] ?? null) }}</td>
+                                                        <td>{!! $t['start_location'] ?? '-' !!}</td>
+                                                        <td>{{ $s($t['start_odometer'] ?? null) }}</td>
+                                                        <td>{{ $s($t['start_coordinate'] ?? null) }}</td>
+
+                                                        <td>{{ $s($t['end_time'] ?? null) }}</td>
+                                                        <td>{!! $t['end_location'] ?? '-' !!}</td>
+                                                        <td>{{ $s($t['end_odometer'] ?? null) }}</td>
+                                                        <td>{{ $s($t['end_coordinate'] ?? null) }}</td>
+
+                                                        <td>{{ $s($t['driver'] ?? null) }}</td>
+                                                        <td class="text-right">{{ $s($t['distance'] ?? null) }}</td>
+                                                        <td class="text-right">
+                                                            @if($isLast)
+                                                                <strong>{{ $s($t['total_distance'] ?? null) }}</strong>
+                                                            @else
+                                                                -
+                                                            @endif
+                                                        </td>
+                                                        <td class="text-center">
+                                                            @if(is_array($t['running_vs_stop'] ?? null))
+                                                                <div class="ts-prog" title="Run {{ $tRun }}% / Stop {{ $tStop }}%">
+                                                                    <span class="run"  style="width:{{ $tRun }}%"></span>
+                                                                    <span class="stop" style="width:{{ $tStop }}%"></span>
+                                                                </div>
+                                                            @else
+                                                                -
+                                                            @endif
+                                                        </td>
+                                                        <td>{{ $s($t['running'] ?? null) }}</td>
+                                                        <td>{{ $s($t['idle'] ?? null) }}</td>
+                                                        <td>{{ $s($t['work'] ?? null) }}</td>
+                                                        <td>{{ $s($t['inactive'] ?? null) }}</td>
+                                                        <td>{{ $s($t['stop'] ?? null) }}</td>
+                                                        <td class="text-right">
+                                                            @php $sav = $t['speed_avg'] ?? null; @endphp
+                                                            {{ is_numeric($sav) ? number_format($sav) : $s($sav) }}
+                                                        </td>
+                                                        <td class="text-right">
+                                                            @php $smax = $t['speed_max'] ?? null; @endphp
+                                                            {{ is_numeric($smax) ? number_format($smax) : $s($smax) }}
+                                                        </td>
+                                                        <td>{{ $s($t['cost_based_on_distance'] ?? 'NA') }}</td>
+                                                        <td>{{ $s($t['cost_based_on_duration'] ?? 'NA') }}</td>
+                                                        <td class="text-center">{{ (int) ($t['over_speed'] ?? 0) }}</td>
+                                                        <td class="text-center">{{ (int) ($t['alerts'] ?? 0) }}</td>
+                                                        <td>
+                                                            @php $sp = $t['show_path'] ?? null; @endphp
+                                                            @if(is_string($sp) && strlen($sp))
+                                                                <a href="{{ $sp }}" target="_blank" title="{{ trans('front.show_path') }}"><i class="fa fa-link" style="color:green;"></i></a>
+                                                            @else
+                                                                -
+                                                            @endif
+                                                        </td>
+                                                    </tr>
+                                                @endforeach
+                                                </tbody>
+                                            </table>
+                                        </td>
+                                    </tr>
+                                @endif
                             @endforeach
                             </tbody>
                         </table>
-                    @endif
 
+                        {{-- Totals (top-level "totals" from your payload) --}}
+                        @php $grandTotals = data_get($item, 'totals', []); @endphp
+                        @if(!empty($grandTotals))
+                            <table class="table table-bordered" style="margin-top:10px;">
+                                <tbody>
+                                <tr class="active">
+                                    @foreach ($grandTotals as $t)
+                                        @php
+                                            $tTitle = is_array($t) ? ($t['title'] ?? '') : '';
+                                            $tValue = is_array($t) ? ($t['value'] ?? '') : (string) $t;
+                                        @endphp
+                                        <td>
+                                            <strong>{{ $tTitle }}:</strong> <span>{{ $tValue }}</span>
+                                        </td>
+                                    @endforeach
+                                </tr>
+                                </tbody>
+                            </table>
+                        @endif
+
+                    </div>
                 </div>
-            </div>
+            @endif
         </div>
     @endforeach
 @endsection

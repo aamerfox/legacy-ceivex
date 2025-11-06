@@ -93,34 +93,35 @@ class TripSummaryReport extends DeviceHistoryReport
                 $startOdometer = $this->getOdometerValue($startPos);
                 $endOdometer = $this->getOdometerValue($endPos);
                 
-                // Build trip row
+                // Build trip row - ensure all values are strings (except arrays)
+                $startLocation = $startPos ? $this->getLocation($startPos) : '-';
+                $endLocation = $endPos ? $this->getLocation($endPos) : '-';
+                
                 $tripRow = [
-                    'start_time' => $startPos ? Formatter::dtime()->human($startPos->time) : '-',
-                    'start_location' => $startPos ? $this->getLocation($startPos) : '-',
-                    'start_odometer' => $startOdometer,
-                    'start_coordinate' => $startPos ? "({$startPos->latitude}, {$startPos->longitude})" : '-',
-                    'end_time' => $endPos ? Formatter::dtime()->human($endPos->time) : '-',
-                    'end_location' => $endPos ? $this->getLocation($endPos) : '-',
-                    'end_odometer' => $endOdometer,
-                    'end_coordinate' => $endPos ? "({$endPos->latitude}, {$endPos->longitude})" : '-',
-                    'driver' => $tripDriver,
-                    'distance' => $group->stats()->has('distance') ? $group->stats()->human('distance') : '0',
-                    'total_distance' => Formatter::distance()->human($cumulativeDistance),
-                    'running_vs_stop' => $this->calculateRunningVsStop($group),
-                    'running' => $group->stats()->has('drive_duration') ? $group->stats()->human('drive_duration') : '00:00:00',
-                    'idle' => $group->stats()->has('engine_idle') ? $group->stats()->human('engine_idle') : '00:00:00',
-                    'work' => $group->stats()->has('engine_work') ? $group->stats()->human('engine_work') : '00:00:00',
-                    'inactive' => $this->calculateInactiveForGroup($group),
-                    'stop' => $group->stats()->has('stop_duration') ? $group->stats()->human('stop_duration') : '00:00:00',
-                    'speed_avg' => $group->stats()->has('speed_avg') ? round($group->stats()->get('speed_avg')->get()) : 0,
-                    'speed_max' => $group->stats()->has('speed_max') ? round($group->stats()->get('speed_max')->get()) : 0,
+                    'start_time'             => (string)($startPos ? Formatter::dtime()->human($startPos->time) : '-'),
+                    'start_location'         => (string)(is_string($startLocation) ? $startLocation : '-'),
+                    'start_odometer'         => (string)($startOdometer ?? '-'),
+                    'start_coordinate'       => (string)($startPos ? "({$startPos->latitude}, {$startPos->longitude})" : '-'),
+                    'end_time'               => (string)($endPos ? Formatter::dtime()->human($endPos->time) : '-'),
+                    'end_location'           => (string)(is_string($endLocation) ? $endLocation : '-'),
+                    'end_odometer'           => (string)($endOdometer ?? '-'),
+                    'end_coordinate'         => (string)($endPos ? "({$endPos->latitude}, {$endPos->longitude})" : '-'),
+                    'driver'                 => (string)($tripDriver ?? 'No Dr'),
+                    'distance'               => (string)($group->stats()->has('distance') ? $group->stats()->human('distance') : '0'),
+                    'total_distance'         => (string)(Formatter::distance()->human($cumulativeDistance)),
+                    'running_vs_stop'        => $this->calculateRunningVsStop($group), // Keep as array
+                    'running'                => (string)($group->stats()->has('drive_duration') ? $group->stats()->human('drive_duration') : '00:00:00'),
+                    'idle'                   => (string)($group->stats()->has('engine_idle') ? $group->stats()->human('engine_idle') : '00:00:00'),
+                    'work'                   => (string)($group->stats()->has('engine_work') ? $group->stats()->human('engine_work') : '00:00:00'),
+                    'inactive'               => (string)($this->calculateInactiveForGroup($group) ?? '00:00:00'),
+                    'stop'                   => (string)($group->stats()->has('stop_duration') ? $group->stats()->human('stop_duration') : '00:00:00'),
+                    'speed_avg'              => (int)($group->stats()->has('speed_avg') ? round($group->stats()->get('speed_avg')->get()) : 0),
+                    'speed_max'              => (int)($group->stats()->has('speed_max') ? round($group->stats()->get('speed_max')->get()) : 0),
                     'cost_based_on_distance' => 'NA',
                     'cost_based_on_duration' => 'NA',
-                    'over_speed' => $group->stats()->has('overspeed_count') ? $group->stats()->get('overspeed_count')->get() : 0,
-                    'immob' => $this->checkImmobility($group),
-                    'alerts' => $this->getAlertsCountForTrip($device, $startPos, $endPos),
-                    'approx_toll_cost' => '0.00',
-                    'show_path' => $this->getPlaybackUrl($device),
+                    'over_speed'             => (int)($group->stats()->has('overspeed_count') ? $group->stats()->get('overspeed_count')->get() : 0),
+                    'alerts'                 => (int)($this->getAlertsCountForTrip($device, $startPos, $endPos) ?? 0),
+                    'show_path'              => (string)($this->getPlaybackUrl($device) ?? ''),
                 ];
                 
                 $tripRows[] = $tripRow;
@@ -143,40 +144,35 @@ class TripSummaryReport extends DeviceHistoryReport
         // Get alerts count
         $alertsCount = $this->getAlertsCount($device);
 
-        // Get immobility count (periods of no movement)
-        $immobilityCount = $this->getImmobilityCount($groups);
-
-        // Build device row data
+        // Build device row data - ensure all values are strings (except arrays)
         $row = [
-            'department' => $this->getDepartment($device),
-            'object' => $this->getObjectInfo($device),
-            'vehicle_brand' => $device->vehicle_brand ?? '-',
-            'vehicle_model' => $device->vehicle_model ?? '-',
-            'driver' => $driver['name'],
-            'imei_no' => $device->imei ?? '-',
-            'distance' => $root->stats()->has('distance') ? $root->stats()->human('distance') : '0',
-            'running' => $root->stats()->has('drive_duration') ? $root->stats()->human('drive_duration') : '00:00:00',
-            'idle' => $root->stats()->has('engine_idle') ? $root->stats()->human('engine_idle') : '00:00:00',
-            'stop' => $root->stats()->has('stop_duration') ? $root->stats()->human('stop_duration') : '00:00:00',
-            'inactive' => $this->calculateInactive($root),
-            'work' => $root->stats()->has('engine_work') ? $root->stats()->human('engine_work') : '00:00:00',
-            'working_days' => $workingDays,
-            'running_vs_stop' => $runningVsStop,
-            'first_ignition_on_time' => $firstIgnitionOn['time'],
-            'first_ignition_on_location' => $firstIgnitionOn['location'],
-            'last_ignition_off_time' => $lastIgnitionOff['time'],
-            'last_ignition_off_location' => $lastIgnitionOff['location'],
-            'speed_avg' => $root->stats()->has('speed_avg') ? round($root->stats()->get('speed_avg')->get()) : 0,
-            'speed_max' => $root->stats()->has('speed_max') ? round($root->stats()->get('speed_max')->get()) : 0,
-            'cost_based_on_distance' => 'NA',
-            'cost_based_on_duration' => 'NA',
-            'immobility' => $immobilityCount,
-            'over_speed' => $root->stats()->has('overspeed_count') ? $root->stats()->get('overspeed_count')->get() : 0,
-            'alerts' => $alertsCount,
-            'approx_toll_cost' => $this->getApproxTollCost($device),
-            'no_of_trip' => $tripCount,
-            'playback' => $this->getPlaybackUrl($device),
-            'trips' => $tripRows, // Trip details for this device
+            'department'                 => (string)($this->getDepartment($device) ?? '-'),
+            'object'                     => (string)($this->getObjectInfo($device) ?? '-'),
+            'vehicle_brand'              => (string)($device->vehicle_brand ?? '-'),
+            'vehicle_model'              => (string)($device->vehicle_model ?? '-'),
+            'driver'                     => (string)($driver['name'] ?? 'No Dr'),
+            'imei_no'                    => (string)($device->imei ?? '-'),
+            'distance'                   => (string)($root->stats()->has('distance') ? $root->stats()->human('distance') : '0'),
+            'running'                    => (string)($root->stats()->has('drive_duration') ? $root->stats()->human('drive_duration') : '00:00:00'),
+            'idle'                       => (string)($root->stats()->has('engine_idle') ? $root->stats()->human('engine_idle') : '00:00:00'),
+            'stop'                       => (string)($root->stats()->has('stop_duration') ? $root->stats()->human('stop_duration') : '00:00:00'),
+            'inactive'                   => (string)($this->calculateInactive($root) ?? '00:00:00'),
+            'work'                       => (string)($root->stats()->has('engine_work') ? $root->stats()->human('engine_work') : '00:00:00'),
+            'working_days'               => (string)($workingDays ?? '0'),
+            'running_vs_stop'            => $runningVsStop, // Keep as array for progress bar
+            'first_ignition_on_time'     => (string)($firstIgnitionOn['time'] ?? '-'),
+            'first_ignition_on_location' => (string)($firstIgnitionOn['location'] ?? '-'),
+            'last_ignition_off_time'     => (string)($lastIgnitionOff['time'] ?? '-'),
+            'last_ignition_off_location' => (string)($lastIgnitionOff['location'] ?? '-'),
+            'speed_avg'                  => (int)($root->stats()->has('speed_avg') ? round($root->stats()->get('speed_avg')->get()) : 0),
+            'speed_max'                  => (int)($root->stats()->has('speed_max') ? round($root->stats()->get('speed_max')->get()) : 0),
+            'cost_based_on_distance'     => 'NA',
+            'cost_based_on_duration'     => 'NA',
+            'over_speed'                 => (int)($root->stats()->has('overspeed_count') ? $root->stats()->get('overspeed_count')->get() : 0),
+            'alerts'                     => (int)($alertsCount ?? 0),
+            'no_of_trip'                 => (int)($tripCount ?? 0),
+            'playback'                   => (string)($this->getPlaybackUrl($device) ?? ''),
+            'trips'                      => $tripRows, // Keep as array for trip details
         ];
 
         $rows[] = $row;
@@ -194,6 +190,26 @@ class TripSummaryReport extends DeviceHistoryReport
 
     /**
      * Get department (group name) from user_device_pivot -> device_groups
+     * 
+     * DATA FLOW EXPLANATION:
+     * ======================
+     * 1. Device belongs to many Groups (many-to-many relationship)
+     * 2. The pivot table is: user_device_pivot
+     *    - Columns: device_id, user_id, group_id
+     *    - This allows same device to belong to different groups for different users
+     * 3. Group information is in: device_groups table
+     *    - Column: title (this is the department name)
+     * 
+     * QUERY FLOW:
+     * -----------
+     * Step 1: Find which group this device belongs to for current user
+     *   SELECT group_id FROM user_device_pivot 
+     *   WHERE device_id = ? AND user_id = ?
+     * 
+     * Step 2: Get group title (department name)
+     *   SELECT title FROM device_groups WHERE id = ?
+     * 
+     * RESULT: Returns the department/group name as string
      */
     protected function getDepartment($device)
     {
@@ -345,9 +361,12 @@ class TripSummaryReport extends DeviceHistoryReport
         $time     = Formatter::dtime()->human($root->getStartPosition()->time);
         $location = $this->getLocation($root->getStartPosition());
 
+        // Ensure location is string (getLocation returns HTML string)
+        $location = is_string($location) ? $location : '-';
+
         return [
-            'time'     => $time,
-            'location' => $location,
+            'time'     => (string)$time,
+            'location' => (string)$location,
         ];
     }
 
@@ -363,9 +382,12 @@ class TripSummaryReport extends DeviceHistoryReport
         $time     = Formatter::dtime()->human($root->getEndPosition()->time);
         $location = $this->getLocation($root->getEndPosition());
 
+        // Ensure location is string (getLocation returns HTML string)
+        $location = is_string($location) ? $location : '-';
+
         return [
-            'time'     => $time,
-            'location' => $location,
+            'time'     => (string)$time,
+            'location' => (string)$location,
         ];
     }
 
@@ -434,36 +456,6 @@ class TripSummaryReport extends DeviceHistoryReport
     }
 
     /**
-     * Get immobility count (periods of no movement)
-     */
-    protected function getImmobilityCount($groups)
-    {
-        $count                 = 0;
-        $minImmobilityDuration = 300; // 5 minutes in seconds
-
-        foreach ($groups as $group) {
-            if ($group->getKey() === 'stop') {
-                $duration = $group->stats()->has('duration') ? $group->stats()->get('duration')->get() : 0;
-                if ($duration >= $minImmobilityDuration) {
-                    $count++;
-                }
-            }
-        }
-
-        return $count;
-    }
-
-    /**
-     * Get approximate toll cost
-     */
-    protected function getApproxTollCost($device)
-    {
-        // This could be calculated from device expenses or routes
-        // For now, return 0.00
-        return '0.00';
-    }
-
-    /**
      * Get playback URL
      */
     protected function getPlaybackUrl($device)
@@ -496,7 +488,9 @@ class TripSummaryReport extends DeviceHistoryReport
                 if ($driverId) {
                     $driver = \Tobuli\Entities\UserDriver::find($driverId);
                     if ($driver) {
-                        return $driver->name . ' ' . ($driver->id_number ?? '');
+                        $name = is_object($driver) ? ($driver->name ?? '') : ($driver['name'] ?? '');
+                        $idNumber = is_object($driver) ? ($driver->id_number ?? '') : ($driver['id_number'] ?? '');
+                        return trim($name . ' ' . $idNumber);
                     }
                 }
             }
@@ -504,7 +498,9 @@ class TripSummaryReport extends DeviceHistoryReport
 
         // Fallback to device current driver
         if ($device && $device->current_driver_id && $device->driver) {
-            return $device->driver->name . ' ' . ($device->driver->id_number ?? '');
+            $name = $device->driver->name ?? '';
+            $idNumber = $device->driver->id_number ?? '';
+            return trim($name . ' ' . $idNumber);
         }
 
         return 'No Dr';
@@ -552,21 +548,6 @@ class TripSummaryReport extends DeviceHistoryReport
     }
 
     /**
-     * Check if group is immobile
-     */
-    protected function checkImmobility($group)
-    {
-        if ($group->getKey() !== 'stop') {
-            return 'N';
-        }
-
-        $duration = $group->stats()->has('duration') ? $group->stats()->get('duration')->get() : 0;
-        $minImmobilityDuration = 300; // 5 minutes
-
-        return $duration >= $minImmobilityDuration ? 'Y' : 'N';
-    }
-
-    /**
      * Get alerts count for a trip (between start and end positions)
      */
     protected function getAlertsCountForTrip($device, $startPos, $endPos)
@@ -588,6 +569,45 @@ class TripSummaryReport extends DeviceHistoryReport
 
     /**
      * Override generateDevice to set current device
+     * 
+     * DATA SOURCE EXPLANATION:
+     * ========================
+     * 
+     * 1. DEVICE DATA:
+     *    - Source: devices table
+     *    - Relationship: devices.traccar_device_id -> traccar_devices.id
+     *    - Fields used: name, imei, vehicle_brand, vehicle_model, etc.
+     * 
+     * 2. TRACCAR DEVICE DATA:
+     *    - Source: traccar_devices table
+     *    - Access: $device->traccar (hasOne relationship)
+     *    - Contains: latestPosition_id, database_id, speed, time, etc.
+     * 
+     * 3. POSITIONS DATA (GPS locations):
+     *    - Source: positions_{traccar_device_id} table in ANOTHER database
+     *    - Database: Specified by traccar_devices.database_id
+     *    - Access: $device->positions() or $device->traccar->positions()
+     *    - Table name: "positions_" + traccar_device_id
+     *    - Example: If traccar_device_id = 123, table is "positions_123"
+     *    - Connection: Automatically handled by TraccarDevice model
+     *    - Contains: latitude, longitude, time, speed, distance, etc.
+     * 
+     * 4. DISTANCE CALCULATION:
+     *    - Calculated from positions table by DeviceHistory system
+     *    - Uses Haversine formula or stored distance field
+     *    - Automatically handled by Distance action class
+     * 
+     * 5. DEPARTMENT DATA:
+     *    - Source: user_device_pivot -> device_groups
+     *    - See getDepartment() method for details
+     * 
+     * HOW IT WORKS:
+     * ------------
+     * - DeviceHistoryReport (parent class) calls getDeviceHistoryData($device)
+     * - This queries positions from positions_{id} table in other DB
+     * - Groups positions into drive/stop segments (trips)
+     * - Calculates statistics (distance, speed, duration, etc.)
+     * - Returns grouped data with statistics
      */
     protected function generateDevice($device)
     {

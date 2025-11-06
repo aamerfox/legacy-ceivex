@@ -372,8 +372,6 @@ class ReportModalHelper extends ModalHelper
 
         // If view() returns a Laravel View object, render it to string
         if (is_object($view) && method_exists($view, 'render')) {
-            dd($view->render());
-
             return $view->render();
         }
         
