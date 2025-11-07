@@ -12,8 +12,8 @@
 <style>
     .indent-lvl1 { margin-inline-start: 0; }
     .indent-lvl2 { margin-inline-start: .75rem; }  /* ≈ m-2 */
-    .indent-lvl3 { margin-inline-start: 1.25rem; } /* أعمق للجروب */
-    .indent-lvl4 { margin-inline-start: 1.75rem; } /* أعمق للأيتِمز */
+    .indent-lvl3 { margin-inline-start: 1.25rem; }
+    .indent-lvl4 { margin-inline-start: 1.75rem; }
 </style>
 
 @forelse ($companyItems as $company)

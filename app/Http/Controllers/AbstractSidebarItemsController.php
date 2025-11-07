@@ -36,17 +36,23 @@ abstract class AbstractSidebarItemsController extends Controller
 
     public function index()
     {
-        return request()->filled('oPage') ? $this->items() : $this->groups();
+        return request()->filled('oPage') ? $this->items() : $this->companies();
     }
 
     public function groups()
     {
         $this->checkException($this->repo, 'view');
+        $groups = $this->getGroups();
+
+        return view("$this->viewDir.companies")->with(compact('groups'));
+    }
+
+    public function companies()
+    {
+        $this->checkException($this->repo, 'view');
         $companies = $this->getCompanies();
-
-//        $groups = $this->getGroups();
-
         return view("$this->viewDir.companies")->with(compact('companies'));
+
     }
 
     public function items()
@@ -181,12 +187,13 @@ abstract class AbstractSidebarItemsController extends Controller
                                                 ->from('user_device_pivot as udp')
                                                 ->whereColumn('udp.group_id', 'device_groups.id')
                                                 ->when($deviceId, fn(QB $x) => $x->where('udp.device_id', $deviceId));
-                                        } else {
-                                            $p->selectRaw(1)
-                                                ->from('devices')
-                                                ->whereColumn('devices.group_id', 'device_groups.id')
-                                                ->when($deviceId, fn(QB $x) => $x->where('devices.id', $deviceId));
                                         }
+//                                        else {
+//                                            $p->selectRaw(1)
+//                                                ->from('devices')
+//                                                ->whereColumn('devices.group_id', 'device_groups.id')
+//                                                ->when($deviceId, fn(QB $x) => $x->where('devices.id', $deviceId));
+//                                        }
                                     });
                             });
                     });
@@ -220,26 +227,16 @@ abstract class AbstractSidebarItemsController extends Controller
                                     ->join('device_groups', 'udp.group_id', '=', 'device_groups.id')
                                     ->join('branches', 'device_groups.branch_id', '=', 'branches.id')
                                     ->join('devices', 'devices.id', '=', 'udp.device_id')
-                                    ->whereColumn('branches.company_id', 'companies.id');
-                            } else {
-                                $d->from('devices')
-                                    ->join('device_groups', 'devices.group_id', '=', 'device_groups.id')
-                                    ->join('branches', 'device_groups.branch_id', '=', 'branches.id')
-                                    ->whereColumn('branches.company_id', 'companies.id');
+                                    ->whereColumn('branches.company_id', '=', 'companies.id')
+                                    ->where('devices.name', 'like', $like($search));
                             }
-                            // Match by device name (add more columns if you need)
-                            $d->where(function (QB $m) use ($like, $search) {
-                                $m->where('devices.name', 'like', $like($search));
-                                // ->orWhere('devices.imei', 'like', $like($search)); // optional
-                                // ->orWhere('devices.code', 'like', $like($search)); // optional
-                            });
                         });
                 });
             })
 
             // Eager load narrowed relations (respect chosen IDs + search)
             ->with([
-                'branches'              => function ($b) use ($branchId, $deviceId, $search, $like) {
+                'branches' => function ($b) use ($branchId, $deviceId, $search, $like) {
                     $b->select(['branches.id', 'branches.company_id', 'branches.name'])
                         ->when($branchId, fn($x) => $x->whereKey($branchId))
                         ->when($search !== '', fn($x) => $x->where('branches.name', 'like', $like($search)))
@@ -289,6 +286,7 @@ abstract class AbstractSidebarItemsController extends Controller
                                     'id'     => $dg->id,
                                     'title'  => $dg->title,
                                     'open'   => true,
+                                    // Group count: Show device count
                                     'count'  => $devices->total() ?? ($dg->devices_filter_count ?? $dg->devices_count ?? 0),
                                     'active' => false,
                                     'next'   => route($this->nextRoute, [
@@ -307,7 +305,8 @@ abstract class AbstractSidebarItemsController extends Controller
                             'id'     => $branch->id ?? null,
                             'title'  => $branch->name ?? '',
                             'open'   => true,
-                            'count'  => (int)$groups->sum('count'),
+                            // Branch count: Show group count (not sum of group counts)
+                            'count'  => $groups->count(),
                             'active' => false,
                             'next'   => null,
                             'groups' => $groups,
@@ -320,7 +319,8 @@ abstract class AbstractSidebarItemsController extends Controller
                     'id'       => $company->id,
                     'title'    => $company->name,
                     'open'     => true,
-                    'count'    => (int)$branches->sum('count'),
+                    // Company count: Show branch count (not sum of branch counts)
+                    'count'    => $branches->count(),
                     'active'   => false,
                     'next'     => null,
                     'branches' => $branches,

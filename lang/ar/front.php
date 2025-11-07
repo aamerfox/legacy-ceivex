@@ -1290,5 +1290,6 @@ return array(
     'select_branch' => 'اختر الشركة',
     'select_group' => 'اختر الشركة',
     'select_device' => 'اختر الشركة',
+    'company' => 'الشركة',
 
 );
