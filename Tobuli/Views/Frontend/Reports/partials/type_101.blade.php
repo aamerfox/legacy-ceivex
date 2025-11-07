@@ -148,7 +148,7 @@
                                         <td colspan="26" style="padding:0;">
                                             <table class="table table-bordered table-striped ts-subtable" style="margin:0;">
                                                 <thead>
-                                                <tr class="warning">
+                                                    <tr class="warning">
                                                     <th>{{ trans('front.start_time') }}</th>
                                                     <th>{{ trans('front.start_location') }}</th>
                                                     <th>{{ trans('front.start_odometer') }}</th>
@@ -176,7 +176,7 @@
                                                 </tr>
                                                 </thead>
                                                 <tbody>
-                                                @foreach ($trips as $i => $t)
+                                                    @foreach ($trips as $i => $t)
                                                     @php
                                                         $tRun = (float) data_get($t, 'running_vs_stop.running_percent', 0);
                                                         $tStop= (float) data_get($t, 'running_vs_stop.stop_percent', 0);
@@ -252,23 +252,52 @@
 
                         {{-- Totals (top-level "totals" from your payload) --}}
                         @php $grandTotals = data_get($item, 'totals', []); @endphp
+
                         @if(!empty($grandTotals))
                             <table class="table table-bordered" style="margin-top:10px;">
                                 <tbody>
                                 <tr class="active">
-                                    @foreach ($grandTotals as $t)
+                                    @foreach ($grandTotals as $grandTotal)
                                         @php
-                                            $tTitle = is_array($t) ? ($t['title'] ?? '') : '';
-                                            $tValue = is_array($t) ? ($t['value'] ?? '') : (string) $t;
+                                            // --- Extract title & value safely ---
+                                            $rawTitle = is_array($grandTotal) ? ($grandTotal['title'] ?? '') : $grandTotal;
+                                            $rawValue = is_array($grandTotal) ? ($grandTotal['value'] ?? '') : '';
+
+                                            // --- Helper: safely convert any type to string ---
+                                            $toString = function ($v) {
+                                                if (is_null($v)) return '';
+                                                if (is_scalar($v)) return (string) $v;
+                                                if (is_array($v)) {
+                                                    return collect($v)->map(function ($vv, $kk) {
+                                                        if (is_scalar($vv)) {
+                                                            return is_string($kk) ? "{$kk}: {$vv}" : (string) $vv;
+                                                        }
+                                                        return '[…]';
+                                                    })->implode(', ');
+                                                }
+                                                return method_exists($v, '__toString') ? (string) $v : json_encode($v);
+                                            };
+
+                                            // --- If the title looks like a translation key, translate it ---
+                                            if (is_string($rawTitle) && str_contains($rawTitle, 'front.')) {
+                                                $rawTitle = __($rawTitle);
+                                            }
+
+                                            $tTitle = $toString($rawTitle);
+                                            $tValue = $toString($rawValue);
                                         @endphp
+
                                         <td>
-                                            <strong>{{ $tTitle }}:</strong> <span>{{ $tValue }}</span>
+                                            <strong>{{ $tTitle }}:</strong>
+                                            <span>{{ $tValue }}</span>
                                         </td>
                                     @endforeach
                                 </tr>
                                 </tbody>
                             </table>
                         @endif
+
+
 
                     </div>
                 </div>
