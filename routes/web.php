@@ -303,6 +303,8 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('user_drivers/table', ['as' => 'user_drivers.table', 'uses' => 'UserDriversController@table']);
     Route::get('user_drivers/{id}/activity_log/{table?}', ['as' => 'user_drivers.activity_log', 'uses' => 'UserDriversController@activityLog']);
     Route::get('user_drivers/devices/{id?}', ['as' => 'user_drivers.devices', 'uses' => 'UserDriversController@devices']);
+    Route::get('user_drivers/import', ['as' => 'user_drivers.import', 'uses' => 'UserDriversController@import']);
+    Route::post('user_drivers/import', ['as' => 'user_drivers.import_set', 'uses' => 'UserDriversController@importSet']);
     Route::resource('user_drivers', 'UserDriversController', ['except' => ['update', 'destroy']]);
 
     # Sensors

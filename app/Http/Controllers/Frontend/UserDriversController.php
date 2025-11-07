@@ -5,6 +5,10 @@ use CustomFacades\ModalHelpers\UserDriverModalHelper;
 use Tobuli\Entities\Report;
 use Tobuli\Entities\UserDriver;
 use Tobuli\Services\EntityLoader\UserDevicesGroupLoader;
+use Tobuli\Importers\Driver\DriverImportManager;
+use Illuminate\Support\Facades\Response;
+use Illuminate\Support\Facades\Validator;
+use Tobuli\Exceptions\ValidationException;
 
 class UserDriversController extends Controller
 {
@@ -85,5 +89,32 @@ class UserDriversController extends Controller
         }
 
         return response()->json($userDevicesLoader->get());
+    }
+
+    public function import()
+    {
+        $this->checkException('drivers', 'create');
+
+        return view('front::UserDrivers.import');
+    }
+
+    public function importSet(DriverImportManager $importManager)
+    {
+        $this->checkException('drivers', 'store');
+
+        $validator = Validator::make(request()->all(), [
+            'file' => 'required|file',
+        ]);
+
+        if ($validator->fails()) {
+            throw new ValidationException($validator->errors());
+        }
+
+        $importManager->import(request()->file('file'));
+
+        return Response::json([
+            'status' => 1,
+            'message' => trans('front.successfully_imported')
+        ]);
     }
 }
