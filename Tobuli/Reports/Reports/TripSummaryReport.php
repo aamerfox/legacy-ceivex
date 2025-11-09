@@ -25,6 +25,8 @@ class TripSummaryReport extends DeviceHistoryReport
 
     protected $disableFields = ['geofences', 'show_addresses', 'zones_instead', 'speed_limit'];
 
+    protected $currentDevice;
+
     public function typeID()
     {
         return self::TYPE_ID;
@@ -182,11 +184,6 @@ class TripSummaryReport extends DeviceHistoryReport
             'totals' => [],
         ];
     }
-
-    /**
-     * Store current device during generation
-     */
-    protected $currentDevice;
 
     /**
      * Get department (group name) from user_device_pivot -> device_groups
