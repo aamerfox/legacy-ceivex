@@ -68,30 +68,32 @@ class DevicesSidebarController extends AbstractSidebarItemsController
             : $query->filterGroupId($groupId);
     }
 
+    /**
+     * Get available device statuses for filtering
+     * Statuses: Moving (Green), Idle (Yellow), Stop (Red), Inactive (Blue), Never Connected (Gray)
+     */
+    protected function getStatuses()
+    {
+        $statuses = [
+            Device::STATUS_MOVE            => trans('front.moving'),
+            Device::STATUS_IDLE            => trans('front.idle'),
+            Device::STATUS_STOP            => trans('front.stop'),
+            Device::STATUS_INACTIVE         => trans('front.inactive'),
+            Device::STATUS_NEVER_CONNECTED  => trans('front.never_connected'),
+        ];
+
+        return $statuses;
+    }
+
     public function showFilters(Request $request)
     {
         $input = $request->input();
 
-        $statuses = [
-            Device::STATUS_MOVE        => trans('front.move'),
-            Device::STATUS_STOP        => trans('front.stop'),
-            Device::STATUS_ENGINE_ON   => trans('front.engine_on'),
-            Device::STATUS_ENGINE_OFF  => trans('front.engine_off'),
-            Device::STATUS_ONLINE      => trans('global.online'),
-            Device::STATUS_OFFLINE     => trans('global.offline'),
-            Device::STATUS_PARK        => trans('front.park'),
-            Device::STATUS_IDLE        => trans('front.idle'),
-            Device::STATUS_EXPIRED     => trans('front.expired'),
-            Device::STATUS_INACTIVE    => trans('front.inactive'),
-        ];
+        $statuses = $this->getStatuses();
 
         if (empty($input['filter_sidebar']) && empty($input['filter_map'])) {
             $input['filter_sidebar'] = true;
             $input['filter_map'] = true;
-        }
-
-        if (Blocked::isEnabled()) {
-            $statuses[Device::STATUS_BLOCKED] = trans('front.blocked');
         }
 
         return view('front::Objects.filters')->with(

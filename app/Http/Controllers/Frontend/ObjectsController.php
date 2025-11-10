@@ -17,6 +17,7 @@ use Tobuli\Entities\Company;
 use Tobuli\Entities\Device;
 use Tobuli\Entities\DeviceGroup;
 use Tobuli\Services\UserOpenGroupService;
+use Tobuli\Sensors\Types\Blocked;
 
 class ObjectsController extends Controller {
 
@@ -64,12 +65,23 @@ class ObjectsController extends Controller {
         ->orderBy('name')
             ->pluck('name', 'id');
 
+        // Get available device statuses for filtering
+        // Statuses: Moving (Green), Idle (Yellow), Stop (Red), Inactive (Blue), Never Connected (Gray)
+        $statuses = [
+            Device::STATUS_MOVE            => trans('front.moving'),
+            Device::STATUS_IDLE            => trans('front.idle'),
+            Device::STATUS_STOP            => trans('front.stop'),
+            Device::STATUS_INACTIVE         => trans('front.inactive'),
+            Device::STATUS_NEVER_CONNECTED  => trans('front.never_connected'),
+        ];
+
         return view('front::Objects.index')->with(compact(
             'devices',        // keep for your page JS
             'companies',
             'branches',
             'deviceGroups',
             'devicesOptions',
+            'statuses',
             'history',
             'version',
             'dashboard'

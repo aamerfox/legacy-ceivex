@@ -96,7 +96,24 @@
                             </div>
 
                             
-                            <div class="input-group">
+                            <div class="input-group" style="z-index: 9999">
+                                <div class="form-group same">
+                                    <label for="filter_status">
+                                        <i class="fa fa-filter"></i> <?php echo e(trans('validation.attributes.status'), false); ?>
+
+                                    </label>
+                                    <?php echo Form::select('status[]', $statuses ?? [], null, [
+                                        'class' => 'form-control select2able status-filter-select',
+                                        'id' => 'filter_status',
+                                        'multiple' => 'multiple',
+                                        'data-placeholder' => (trans('front.select_status') !== 'front.select_status' ? trans('front.select_status') : 'Select Status'),
+                                    ]); ?>
+
+                                </div>
+                            </div>
+
+                            
+                            <div class="input-group" style="margin-top: 1rem;">
 
                                 <div class="form-group search">
                                     <?php echo Form::text('search', null, [
@@ -217,6 +234,138 @@
     #objects-filters-clear-btn {
         font-weight: 600;
     }
+
+    /* Status Filter Enhancements */
+    .status-filter-select + .select2-container {
+        width: 100% !important;
+    }
+
+    .status-filter-select + .select2-container .select2-selection {
+        min-height: 38px;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+        padding: 2px;
+    }
+
+    /* Search box styling */
+    .status-filter-select + .select2-container .select2-search--inline {
+        width: 100%;
+        margin: 2px;
+    }
+
+    .status-filter-select + .select2-container .select2-search__field {
+        width: 100% !important;
+        padding: 5px 8px;
+        border: none;
+        outline: none;
+        font-size: 14px;
+    }
+
+    .status-filter-select + .select2-container .select2-search__field::placeholder {
+        color: #999;
+        opacity: 1;
+    }
+
+    /* Dropdown search box styling */
+    .status-filter-select + .select2-container .select2-dropdown .select2-search--dropdown {
+        padding: 8px;
+        border-bottom: 1px solid #ddd;
+        background-color: #f9f9f9;
+    }
+
+    .status-filter-select + .select2-container .select2-dropdown .select2-search__field {
+        width: 100%;
+        padding: 8px 12px 8px 35px;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+        font-size: 14px;
+        background-color: #fff;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'%3E%3C/circle%3E%3Cpath d='m21 21-4.35-4.35'%3E%3C/path%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: 12px center;
+        background-size: 16px 16px;
+    }
+
+    .status-filter-select + .select2-container .select2-dropdown .select2-search__field:focus {
+        border-color: #337ab7;
+        outline: none;
+        box-shadow: 0 0 0 2px rgba(51, 122, 183, 0.25);
+    }
+
+    .status-filter-select + .select2-container .select2-dropdown .select2-search__field::placeholder {
+        color: #999;
+        opacity: 1;
+    }
+
+    .status-filter-select + .select2-container .select2-selection__choice {
+        background-color: #f0f0f0;
+        border: 1px solid #ddd;
+        border-radius: 3px;
+        padding: 4px 8px;
+        margin: 2px;
+        display: inline-flex;
+        align-items: center;
+        font-size: 13px;
+        line-height: 1.4;
+    }
+
+    .status-filter-select + .select2-container .select2-selection__choice .status-badge {
+        margin-right: 5px;
+        flex-shrink: 0;
+    }
+
+    .status-filter-select + .select2-container .select2-selection__choice__remove {
+        color: #999;
+        margin-right: 5px;
+        font-weight: bold;
+    }
+
+    .status-filter-select + .select2-container .select2-selection__choice__remove:hover {
+        color: #d9534f;
+    }
+
+    .status-filter-select + .select2-container .select2-selection__choice:hover {
+        background-color: #e8e8e8;
+        border-color: #bbb;
+        transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    /* Status badge in dropdown - Statuses: Moving (Green), Idle (Yellow), Stop (Red), Inactive (Blue), Never Connected (Gray) */
+    .status-badge {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        margin-right: 8px;
+        vertical-align: middle;
+        border: 1px solid rgba(0,0,0,0.1);
+    }
+
+    .status-badge.move { background-color: #5cb85c; }              /* Moving - Green */
+    .status-badge.idle { background-color: #f0ad4e; }                /* Idle - Yellow */
+    .status-badge.stop { background-color: #d9534f; }                /* Stop - Red */
+    .status-badge.inactive { background-color: #5bc0de; }           /* Inactive - Blue */
+    .status-badge.never-connected { background-color: #999; }       /* Never Connected - Gray */
+
+    /* Dropdown option styling */
+    .select2-results__option[data-status] {
+        padding: 8px 12px;
+        display: flex;
+        align-items: center;
+    }
+
+    .select2-results__option[data-status]:hover {
+        background-color: #f5f5f5;
+    }
+
+    .select2-results__option[data-status].select2-results__option--highlighted {
+        background-color: #337ab7;
+        color: white;
+    }
+
+    .select2-results__option[data-status].select2-results__option--highlighted .status-badge {
+        border-color: rgba(255,255,255,0.5);
+    }
 </style>
 
 
@@ -297,6 +446,7 @@
             var $branch   = $('#filter_branch');
             var $group    = $('#filter_group');
             var $device   = $('#filter_device');
+            var $status   = $('#filter_status');
             var $search   = $('#filter_search');
 
             var $target   = $('#ajax-items');
@@ -306,13 +456,26 @@
 
             // 1) Build current query params from inputs:
             function params() {
-                return {
+                var statusValues = $status.val();
+                var filters = {};
+                
+                if (statusValues && statusValues.length > 0) {
+                    filters.status = statusValues;
+                }
+
+                var result = {
                     company_id:      $company.val() || '',
                     branch_id:       $branch.val() || '',
                     device_group_id: $group.val() || '',
                     device_id:       $device.val() || '',
                     search:          $search.val() || ''
                 };
+
+                if (Object.keys(filters).length > 0) {
+                    result.filters = filters;
+                }
+
+                return result;
             }
 
             // 2) Fetch and replace the sidebar:
@@ -339,7 +502,7 @@
             // === CLEAR FILTER BUTTON ===
             $('#objects-filters-clear-btn').on('click', function () {
                 // reset selects and search (keep Select2 in sync)
-                $('#filter_company, #filter_branch, #filter_group, #filter_device')
+                $('#filter_company, #filter_branch, #filter_group, #filter_device, #filter_status')
                     .val(null)
                     .trigger('change.select2');
 
@@ -370,6 +533,10 @@
                 loadSidebar();
             });
 
+            $status.on('change', function(){
+                loadSidebar();
+            });
+
             // Debounce search typing:
             var t = null;
             $search.on('input', function(){
@@ -387,13 +554,34 @@
                 $branch.val(s.branch_id || '').trigger('change.select2');
                 $group.val(s.device_group_id || '').trigger('change.select2');
                 $device.val(s.device_id || '').trigger('change.select2');
+                if (s.filters && s.filters.status) {
+                    $status.val(s.filters.status).trigger('change.select2');
+                } else {
+                    $status.val(null).trigger('change.select2');
+                }
                 $search.val(s.search || '');
                 loadSidebar(false);
             });
 
+            // Status color mapping - Statuses: Moving (Green), Idle (Yellow), Stop (Red), Inactive (Blue), Never Connected (Gray)
+            var statusColors = {
+                'move': '#5cb85c',              // Moving - Green
+                'idle': '#f0ad4e',              // Idle - Yellow
+                'stop': '#d9534f',              // Stop - Red
+                'inactive': '#5bc0de',          // Inactive - Blue
+                'never_connected': '#999'       // Never Connected - Gray
+            };
+
+            // Get status color class
+            function getStatusColorClass(status) {
+                return status ? status.toLowerCase().replace('_', '-') : '';
+            }
+
             // Your select2 init can stay as you had; ensure dropdownParent is the collapse
             (function initSelects(){
                 if (!$.fn.select2) return;
+                
+                // Initialize regular selects
                 [$company,$branch,$group,$device].forEach(function($el){
                     if (!$el.length) return;
                     try { if ($el.data('select2')) $el.select2('destroy'); } catch(e){}
@@ -404,6 +592,107 @@
                         allowClear: true
                     });
                 });
+
+                // Enhanced initialization for status filter
+                if ($status.length) {
+                    try { if ($status.data('select2')) $status.select2('destroy'); } catch(e){}
+                    
+                    $status.select2({
+                        width: '100%',
+                        dropdownParent: $collapse,
+                        placeholder: $status.data('placeholder') || $status.attr('placeholder') || 'Select Status',
+                        allowClear: true,
+                        closeOnSelect: false,
+                        minimumResultsForSearch: 0, // Always show search box
+                        matcher: function(params, data) {
+                            // If there is no search term, return all data
+                            if ($.trim(params.term) === '') {
+                                return data;
+                            }
+                            
+                            // Check if the search term matches the text (case-insensitive)
+                            if (data.text && data.text.toLowerCase().indexOf(params.term.toLowerCase()) !== -1) {
+                                return data;
+                            }
+                            
+                            // Check if the search term matches the ID (status value)
+                            if (data.id && data.id.toLowerCase().indexOf(params.term.toLowerCase()) !== -1) {
+                                return data;
+                            }
+                            
+                            // Return null if no match
+                            return null;
+                        },
+                        language: {
+                            noResults: function() {
+                                return 'No statuses found';
+                            },
+                            searching: function() {
+                                return 'Searching...';
+                            },
+                            inputTooShort: function() {
+                                return 'Type to search statuses';
+                            }
+                        },
+                        templateResult: function(data) {
+                            if (!data.id) {
+                                return data.text;
+                            }
+                            var statusValue = data.id;
+                            var statusClass = getStatusColorClass(statusValue);
+                            var $result = $('<span style="display: flex; align-items: center;"><span class="status-badge ' + statusClass + '"></span><span style="margin-left: 8px;">' + data.text + '</span></span>');
+                            return $result;
+                        },
+                        templateSelection: function(data) {
+                            // For multi-select, this is used for placeholder only
+                            if (!data.id) {
+                                return data.text;
+                            }
+                            return data.text;
+                        },
+                        escapeMarkup: function(markup) {
+                            return markup;
+                        }
+                    });
+
+                    // Enhance selected items display with badges
+                    function updateStatusChoices() {
+                        var $container = $status.next('.select2-container');
+                        var selectedCount = $status.val() ? $status.val().length : 0;
+                        
+                        // Update count indicator
+                        if (selectedCount > 0) {
+                            $container.find('.select2-selection__rendered').attr('data-count', selectedCount + ' selected');
+                        } else {
+                            $container.find('.select2-selection__rendered').removeAttr('data-count');
+                        }
+                        
+                        // Add badges to choices
+                        $container.find('.select2-selection__choice').each(function() {
+                            var $choice = $(this);
+                            if ($choice.find('.status-badge').length === 0) {
+                                var choiceText = $choice.find('.select2-selection__choice__display').text() || $choice.text();
+                                var option = $status.find('option').filter(function() {
+                                    return $(this).text() === choiceText;
+                                });
+                                if (option.length) {
+                                    var statusValue = option.val();
+                                    var statusClass = getStatusColorClass(statusValue);
+                                    var $badge = $('<span class="status-badge ' + statusClass + '"></span>');
+                                    $choice.find('.select2-selection__choice__display').prepend($badge);
+                                }
+                            }
+                        });
+                    }
+
+                    // Update choices when selection changes
+                    $status.on('select2:select select2:unselect select2:clear', function() {
+                        setTimeout(updateStatusChoices, 10);
+                    });
+
+                    // Initial update
+                    setTimeout(updateStatusChoices, 100);
+                }
             })();
 
         });
