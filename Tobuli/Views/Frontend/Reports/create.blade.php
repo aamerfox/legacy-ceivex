@@ -376,7 +376,7 @@
                     <div class="col-sm-6">
                         <div class="form-group">
                             {!!Form::label('type', trans('validation.attributes.type'))!!}
-                            {!!Form::select('type', $types_list, null, ['class' => 'form-control', 'id' => 'reports_type'])!!}
+                            {!!Form::select('type', $types_list, null, ['class' => 'form-control', 'id' => 'reports_type', 'data-live-search' => 'true'])!!}
                         </div>
                     </div>
                     <div class="col-sm-6">
@@ -691,7 +691,7 @@
 
                 parent.find('input[name="id"]').val('')
                 parent.find('input[name="title"]').val('');
-                parent.find('select[name="type"]').val(1).trigger('change');
+                parent.find('select[name="type"]').val(1).trigger('change').selectpicker('refresh');
                 parent.find('select[name="format"]').val('html').trigger('change');
                 parent.find('input[name="show_addresses"]').prop('checked', 0);
                 parent.find('input[name="zones_instead"]').prop('checked', 0);
@@ -725,6 +725,8 @@
         }
 
         $(document).ready(function() {
+            // Initialize selectpicker for report type dropdown with search
+            $('#reports_type').selectpicker();
             $('select[name="period"]:first, #reports_type').trigger('change');
         });
 
