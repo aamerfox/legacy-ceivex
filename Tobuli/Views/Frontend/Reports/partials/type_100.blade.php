@@ -18,9 +18,9 @@
                             <th style="min-width: 120px;">{{ trans('validation.attributes.vehicle_brand') }}</th>
                             <th style="min-width: 120px;">{{ trans('validation.attributes.vehicle_model') }}</th>
                             <th style="min-width: 120px;">{{ trans('front.total_distance') }}</th>
-                            @for ($day = 1; $day <= $item['table']['days_in_month']; $day++)
-                                <th class="text-center" style="min-width: 80px;">{{ trans('front.day') }} {{ $day }}</th>
-                            @endfor
+                            @foreach ($item['table']['date_range'] as $dateKey => $dateInfo)
+                                <th class="text-center" style="min-width: 80px;">{{ \Carbon\Carbon::parse($dateKey)->format('d/m') }}</th>
+                            @endforeach
                         </tr>
                         </thead>
 
@@ -34,9 +34,9 @@
                                 <td>{{ $row['brand'] }}</td>
                                 <td>{{ $row['model'] }}</td>
                                 <td class="text-right">{{ Formatter::distance()->human($row['total_distance']) }}</td>
-                                @for ($day = 1; $day <= $item['table']['days_in_month']; $day++)
-                                    <td class="text-right">{{ Formatter::distance()->human($row['day_' . $day] ?? 0) }}</td>
-                                @endfor
+                                @foreach ($item['table']['date_range'] as $dateKey => $dateInfo)
+                                    <td class="text-right">{{ Formatter::distance()->human($row['date_' . $dateKey] ?? 0) }}</td>
+                                @endforeach
                             </tr>
                         @endforeach
                         </tbody>
@@ -46,9 +46,9 @@
                         <tr class="info">
                             <td colspan="6"><strong>{{ trans('front.totals') }}</strong></td>
                             <td class="text-right"><strong>{{ Formatter::distance()->human($item['table']['totals']['total_distance']) }}</strong></td>
-                            @for ($day = 1; $day <= $item['table']['days_in_month']; $day++)
-                                <td class="text-right"><strong>{{ Formatter::distance()->human($item['table']['totals']['daily_totals'][$day] ?? 0) }}</strong></td>
-                            @endfor
+                            @foreach ($item['table']['date_range'] as $dateKey => $dateInfo)
+                                <td class="text-right"><strong>{{ Formatter::distance()->human($item['table']['totals']['daily_totals'][$dateKey] ?? 0) }}</strong></td>
+                            @endforeach
                         </tr>
                         </tfoot>
                         @endif
