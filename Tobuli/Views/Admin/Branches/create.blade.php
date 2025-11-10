@@ -27,6 +27,18 @@
                 {!! Form::textarea('comment', null, ['class' => 'form-control', 'rows' => 3]) !!}
             </div>
         </div>
+        <div class="col-sm-12">
+            <div class="form-group">
+                <input type="hidden" name="device_groups" value="">
+                {!! Form::label('device_groups[]', trans('front.object_groups') . ':') !!}
+                {!! Form::select('device_groups[]', $deviceGroups ?? [], null, [
+                    'class' => 'form-control',
+                    'multiple' => 'multiple',
+                    'data-live-search' => 'true',
+                    'data-actions-box' => 'true'
+                ]) !!}
+            </div>
+        </div>
     </div>
 
     {!! Form::close() !!}

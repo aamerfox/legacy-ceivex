@@ -14,6 +14,8 @@ class BranchFormValidator extends Validator
             'address'    => 'nullable|string|max:1000',
             'comment'    => 'nullable|string|max:1000',
             'user_id'    => 'nullable|exists:users,id',
+            'device_groups' => 'nullable|array',
+            'device_groups.*' => 'exists:device_groups,id',
         ],
         'update' => [
             'name'       => 'sometimes|required|string|between:1,255',
@@ -21,6 +23,8 @@ class BranchFormValidator extends Validator
             'address'    => 'nullable|string|max:1000',
             'comment'    => 'nullable|string|max:1000',
             'user_id'    => 'nullable|exists:users,id',
+            'device_groups' => 'nullable|array',
+            'device_groups.*' => 'exists:device_groups,id',
         ],
     ];
 

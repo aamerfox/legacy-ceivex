@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\View;
 use Tobuli\Entities\Branch;
 use Tobuli\Entities\Company;
+use Tobuli\Entities\DeviceGroup;
 
 class BranchesController extends Controller
 {
@@ -42,7 +43,11 @@ class BranchesController extends Controller
     public function create($companyId)
     {
         $company = Company::findOrFail($companyId);
-        return View::make('admin::Branches.create')->with(compact('company'));
+        $deviceGroups = DeviceGroup::orderBy('title', 'asc')
+            ->pluck('title', 'id')
+            ->all();
+        
+        return View::make('admin::Branches.create')->with(compact('company', 'deviceGroups'));
     }
     
     public function store(Request $request, $companyId)
@@ -54,6 +59,13 @@ class BranchesController extends Controller
 
         $branch = new Branch($data);
         $branch->save();
+
+        // Attach device groups
+        $deviceGroupIds = $request->input('device_groups', []);
+        if (!empty($deviceGroupIds)) {
+            DeviceGroup::whereIn('id', $deviceGroupIds)
+                ->update(['branch_id' => $branch->id]);
+        }
         
         return new JsonResponse(['status' => 1]);
     }
@@ -67,8 +79,12 @@ class BranchesController extends Controller
     {
         $item = $this->getItem($companyId, $id);
         $company = $item->company;
+        $deviceGroups = DeviceGroup::orderBy('title', 'asc')
+            ->pluck('title', 'id')
+            ->all();
+        $selectedDeviceGroups = $item->deviceGroups->pluck('id')->all();
 
-        return View::make('admin::Branches.edit')->with(compact('item', 'company'));
+        return View::make('admin::Branches.edit')->with(compact('item', 'company', 'deviceGroups', 'selectedDeviceGroups'));
     }
     
     public function update(Request $request, $companyId, $id = null)
@@ -80,6 +96,20 @@ class BranchesController extends Controller
 
         $item->fill($data);
         $item->save();
+
+        // Sync device groups
+        $deviceGroupIds = $request->input('device_groups', []);
+        
+        // Detach groups that are no longer selected
+        DeviceGroup::where('branch_id', $item->id)
+            ->whereNotIn('id', $deviceGroupIds)
+            ->update(['branch_id' => null]);
+        
+        // Attach newly selected groups
+        if (!empty($deviceGroupIds)) {
+            DeviceGroup::whereIn('id', $deviceGroupIds)
+                ->update(['branch_id' => $item->id]);
+        }
 
         return new JsonResponse(['status' => 1]);
     }
