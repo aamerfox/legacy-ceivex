@@ -170,6 +170,7 @@ class ReportsController extends Controller
                 ->getUserEnabledArrayList($this->user)
         );
 
+//        return $data;
         return !$this->api ? $data : ['status' => 1, 'items' => $data];
     }
 

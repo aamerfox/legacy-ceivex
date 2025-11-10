@@ -103,6 +103,7 @@ class ReportModalHelper extends ModalHelper
         $metas = $this->reportManager->getMetaList($this->user);
 
         $types = $types_list = $this->reportManager->getUserEnabledNameList($this->user);
+//        dd($this->user);
 
         if ($this->api) {
             $formats = apiArray($formats);
@@ -362,13 +363,13 @@ class ReportModalHelper extends ModalHelper
         }
 
         $report = $this->reportManager->fromRequest($data);
-        
+
         // Force HTML format
         $report->setFormat('html');
         
         // Generate the report and return rendered HTML
         $view = $report->view();
-        
+
         // If view() returns a Laravel View object, render it to string
         if (is_object($view) && method_exists($view, 'render')) {
             return $view->render();

@@ -109,6 +109,7 @@ class ReportManager
         79 => Reports\DriverDailyDistanceReport::class,
         82 => Reports\DriverMaxRpmReport::class,
         100 => Reports\DaywiseDistanceReport::class,
+        101 => Reports\TripSummaryReport::class,
         102 => Reports\DistanceReport::class,
     ];
 
