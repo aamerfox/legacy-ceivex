@@ -132,6 +132,15 @@
         display: none;
     }
     
+    /* Hide buttons section when sidebar is collapsed */
+    .report-sidebar.collapsed ~ .report-main-content .modal-footer,
+    body:has(.report-sidebar.collapsed) .modal-footer,
+    #reports_create:has(.report-sidebar.collapsed) .modal-footer,
+    .report-sidebar.collapsed ~ * .report-buttons-section,
+    #reports_create:has(.report-sidebar.collapsed) .report-buttons-section {
+        display: none !important;
+    }
+    
     /* Sidebar header */
     .sidebar-header {
         padding: 15px;
@@ -141,6 +150,11 @@
         justify-content: space-between;
         align-items: center;
         flex-shrink: 0;
+    }
+    
+    .report-sidebar.collapsed .sidebar-header {
+        justify-content: center;
+        padding: 15px 5px;
     }
     
     .sidebar-header h5 {
@@ -158,6 +172,14 @@
         padding: 5px 10px;
         color: #666;
         transition: all 0.2s;
+        position: relative;
+        z-index: 10;
+        pointer-events: auto;
+        user-select: none;
+    }
+    
+    .sidebar-toggle i {
+        pointer-events: none;
     }
     
     .sidebar-toggle:hover {
@@ -166,8 +188,8 @@
         border-radius: 4px;
     }
     
-    .report-sidebar.collapsed .sidebar-toggle i {
-        transform: rotate(180deg);
+    .sidebar-toggle:active {
+        transform: scale(0.95);
     }
     
     /* Sidebar content - scrollable filters area */
@@ -308,6 +330,12 @@
     #report-content .panel {
         margin-bottom: 20px;
     }
+    
+    /* Bootstrap Select dropdown fixes */
+    #reports_create .bootstrap-select .dropdown-menu {
+        z-index: 999999 !important;
+        max-height: 50vh !important;
+    }
 </style>
 @stop
 
@@ -327,7 +355,7 @@
                 </button>
             </div>
             <div class="sidebar-content">
-                <ul class="nav nav-tabs nav-default" role="tablist">
+                <ul class="nav nav-tabs nav-default" style="margin-bottom: 10px;" role="tablist">
             @if ( Auth::User()->perm('reports', 'edit') )
                 <li class="active"><a href="#reports-form-reports" class="reports-form-reports-link" role="tab" data-toggle="tab">{!!trans('front.main')!!}</a></li>
             @endif
@@ -354,7 +382,7 @@
                     <div class="col-sm-6">
                         <div class="form-group">
                             {!!Form::label('type', trans('validation.attributes.type'))!!}
-                            {!!Form::select('type', $types_list, null, ['class' => 'form-control', 'id' => 'reports_type'])!!}
+                            {!!Form::select('type', $types_list, null, ['class' => 'form-control', 'id' => 'reports_type', 'data-live-search' => 'true'])!!}
                         </div>
                     </div>
                     <div class="col-sm-6">
@@ -580,9 +608,8 @@
         </div>
         {!!Form::close()!!}
         @section('buttons')
-        <button type="button" class="update_shidden" style=""></button>
         @if ( Auth::User()->perm('reports', 'edit') )
-            <div style="display: flex; justify-content: start;">
+            <div class="report-buttons-section" style="display: flex; justify-content: start; position: fixed; bottom: 0; left: 0; right: 0; padding: 10px;">
                 <button type="button" class="btn btn-action generate" data-action="{!!route('reports.update')!!}">{!!trans('front.generate')!!}</button>
                 <button type="button" class="btn btn-primary show-report" data-action="{!!route('reports.show_data')!!}" style="display: inline-block !important;">
                     <i class="fa fa-file-text-o"></i> Show
@@ -593,7 +620,7 @@
             </div>
             @else
             @if ( Auth::User()->perm('reports', 'view') )
-                <div style="display: flex; justify-content: start;">
+                <div class="report-buttons-section" style="display: flex; justify-content: start;">
                     <button type="button" class="btn btn-primary show-report" data-action="{!!route('reports.show_data')!!}" style="display: inline-block !important;">
                         <i class="fa fa-file-text-o"></i> Show
                     </button>
@@ -607,7 +634,7 @@
         </div><!-- End report-sidebar -->
 
         <!-- Main Content Area (80% - Report Display) -->
-        <div class="report-main-content">
+        <div class="report-main-content" style="height: calc(100vh - 100px);">
             <!-- Report Display Container -->
             <div id="report-display-container">
                 <!-- Loading State -->
@@ -670,7 +697,7 @@
 
                 parent.find('input[name="id"]').val('')
                 parent.find('input[name="title"]').val('');
-                parent.find('select[name="type"]').val(1).trigger('change');
+                parent.find('select[name="type"]').val(1).trigger('change').selectpicker('refresh');
                 parent.find('select[name="format"]').val('html').trigger('change');
                 parent.find('input[name="show_addresses"]').prop('checked', 0);
                 parent.find('input[name="zones_instead"]').prop('checked', 0);
@@ -704,6 +731,8 @@
         }
 
         $(document).ready(function() {
+            // Initialize selectpicker for report type dropdown with search
+            $('#reports_type').selectpicker();
             $('select[name="period"]:first, #reports_type').trigger('change');
         });
 
@@ -1024,15 +1053,35 @@
             currentHtml: null
         };
 
-        // Sidebar Toggle Functionality
-        $(document).on('click', '.sidebar-toggle', function() {
-            $('.report-sidebar').toggleClass('collapsed');
-            var $icon = $(this).find('i');
+        // Sidebar Toggle Functionality - Improved reliability
+        $(document).on('click', '#reports_create .sidebar-toggle, #reports_create .sidebar-toggle i', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
             
-            if ($('.report-sidebar').hasClass('collapsed')) {
+            // Get the button element (in case icon was clicked)
+            var $button = $(this).closest('.sidebar-toggle');
+            if ($button.length === 0) {
+                $button = $(this);
+            }
+            
+            var $sidebar = $('#reports_create .report-sidebar');
+            var $icon = $button.find('i');
+            var $modal = $('#reports_create');
+            
+            // Toggle collapsed state
+            $sidebar.toggleClass('collapsed');
+            
+            // Update icon and buttons visibility based on current state
+            if ($sidebar.hasClass('collapsed')) {
                 $icon.removeClass('fa-chevron-left').addClass('fa-chevron-right');
+                // Hide buttons section when collapsed
+                $modal.find('.modal-footer').hide();
+                $modal.find('.report-buttons-section').hide();
             } else {
                 $icon.removeClass('fa-chevron-right').addClass('fa-chevron-left');
+                // Show buttons section when expanded
+                $modal.find('.modal-footer').show();
+                $modal.find('.report-buttons-section').show();
             }
         });
 
@@ -1168,6 +1217,36 @@
             reportDisplay.currentHtml = null;
         });
 
+        // Ensure sidebar toggle works when modal is shown (for dynamically loaded modals)
+        $(document).on('shown.bs.modal', '#reports_create', function() {
+            // Re-bind sidebar toggle to ensure it works
+            var $sidebar = $('#reports_create .report-sidebar');
+            var $toggleBtn = $('#reports_create .sidebar-toggle');
+            
+            // Remove any existing handlers and add fresh one
+            $toggleBtn.off('click.sidebarToggle').on('click.sidebarToggle', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                var $icon = $(this).find('i');
+                var $modal = $('#reports_create');
+                
+                // Toggle collapsed state
+                $sidebar.toggleClass('collapsed');
+                
+                // Update icon and buttons visibility based on current state
+                if ($sidebar.hasClass('collapsed')) {
+                    $icon.removeClass('fa-chevron-left').addClass('fa-chevron-right');
+                    $modal.find('.modal-footer').hide();
+                    $modal.find('.report-buttons-section').hide();
+                } else {
+                    $icon.removeClass('fa-chevron-right').addClass('fa-chevron-left');
+                    $modal.find('.modal-footer').show();
+                    $modal.find('.report-buttons-section').show();
+                }
+            });
+        });
+
         function test_ftp() {
             let msgPanel = $('#test_ftp_upload');
             let testBtn = $('#test_ftp_btn');
@@ -1203,5 +1282,4 @@
         }
     </script>
 @stop
-
 

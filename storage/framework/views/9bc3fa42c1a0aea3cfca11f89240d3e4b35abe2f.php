@@ -1,3 +1,5 @@
+
+
 <?php $__env->startSection('content'); ?>
 <?php if($report->getFormat() === 'html'): ?>
 <style>
@@ -79,15 +81,16 @@
         <thead>
             <tr>
                 <th style="background-color: #f8f8f8; color: #333; font-weight: bold; padding: 12px 8px; text-align: center; border: 1px solid #ddd; font-size: 14px;">No.</th>
-                <th colspan="3" style="background-color: #f8f8f8; color: #333; font-weight: bold; padding: 12px 8px; text-align: center; border: 1px solid #ddd; font-size: 14px;">Vehicle</th>
+                <th colspan="4" style="background-color: #f8f8f8; color: #333; font-weight: bold; padding: 12px 8px; text-align: center; border: 1px solid #ddd; font-size: 14px;">Vehicle</th>
                 <th colspan="2" style="background-color: #f8f8f8; color: #333; font-weight: bold; padding: 12px 8px; text-align: center; border: 1px solid #ddd; font-size: 14px;">Date</th>
                 <th colspan="2" style="background-color: #f8f8f8; color: #333; font-weight: bold; padding: 12px 8px; text-align: center; border: 1px solid #ddd; font-size: 14px;">Speed (Km/h)</th>
                 <th style="background-color: #f8f8f8; color: #333; font-weight: bold; padding: 12px 8px; text-align: left; border: 1px solid #ddd; font-size: 14px;">Drivers</th>
             </tr>
             <tr>
                 <th style="background-color: #f8f8f8; color: #333; font-weight: bold; padding: 12px 8px; border: 1px solid #ddd; font-size: 14px;"></th>
-                <th style="background-color: #f8f8f8; color: #333; font-weight: bold; padding: 12px 8px; text-align: left; border: 1px solid #ddd; font-size: 14px;"><?php echo e(trans('front.site'), false); ?></th>
-                <th style="background-color: #f8f8f8; color: #333; font-weight: bold; padding: 12px 8px; text-align: left; border: 1px solid #ddd; font-size: 14px;"><?php echo e(trans('front.category'), false); ?></th>
+                <th style="background-color: #f8f8f8; color: #333; font-weight: bold; padding: 12px 8px; text-align: left; border: 1px solid #ddd; font-size: 14px;"><?php echo e(trans('front.company_name'), false); ?></th>
+                <th style="background-color: #f8f8f8; color: #333; font-weight: bold; padding: 12px 8px; text-align: left; border: 1px solid #ddd; font-size: 14px;"><?php echo e(trans('front.branch'), false); ?></th>
+                <th style="background-color: #f8f8f8; color: #333; font-weight: bold; padding: 12px 8px; text-align: left; border: 1px solid #ddd; font-size: 14px;"><?php echo e(trans('front.group'), false); ?></th>
                 <th style="background-color: #f8f8f8; color: #333; font-weight: bold; padding: 12px 8px; text-align: left; border: 1px solid #ddd; font-size: 14px;"><?php echo e(trans('validation.attributes.plate_number'), false); ?></th>
                 <th style="background-color: #f8f8f8; color: #333; font-weight: bold; padding: 12px 8px; text-align: left; border: 1px solid #ddd; font-size: 14px;"><?php echo e(trans('validation.attributes.date_from'), false); ?></th>
                 <th style="background-color: #f8f8f8; color: #333; font-weight: bold; padding: 12px 8px; text-align: left; border: 1px solid #ddd; font-size: 14px;"><?php echo e(trans('validation.attributes.date_to'), false); ?></th>
@@ -102,14 +105,15 @@
                 <?php if(isset($item['error'])): ?>
                     <tr>
                         <td style="padding: 10px 8px; border: 1px solid #e0e0e0; font-size: 13px; color: #333; text-align: center; font-weight: 500;"><?php echo e($rowCounter++, false); ?></td>
-                        <td colspan="8" style="padding: 10px 8px; border: 1px solid #e0e0e0; font-size: 13px; color: #333;"><?php echo e($item['error'], false); ?></td>
+                        <td colspan="9" style="padding: 10px 8px; border: 1px solid #e0e0e0; font-size: 13px; color: #333;"><?php echo e($item['error'], false); ?></td>
                     </tr>
                 <?php else: ?>
                     <?php $__currentLoopData = $item['table']['rows']; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $row): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
                     <tr>
                         <td style="padding: 10px 8px; border: 1px solid #e0e0e0; font-size: 13px; color: #333; text-align: center; font-weight: 500;"><?php echo e($rowCounter++, false); ?></td>
-                        <td style="padding: 10px 8px; border: 1px solid #e0e0e0; font-size: 13px; color: #333;"><?php echo e($row['site'], false); ?></td>
-                        <td style="padding: 10px 8px; border: 1px solid #e0e0e0; font-size: 13px; color: #333;"><?php echo e($row['category'], false); ?></td>
+                        <td style="padding: 10px 8px; border: 1px solid #e0e0e0; font-size: 13px; color: #333;"><?php echo e($row['company'], false); ?></td>
+                        <td style="padding: 10px 8px; border: 1px solid #e0e0e0; font-size: 13px; color: #333;"><?php echo e($row['branch'], false); ?></td>
+                        <td style="padding: 10px 8px; border: 1px solid #e0e0e0; font-size: 13px; color: #333;"><?php echo e($row['group'], false); ?></td>
                         <td style="padding: 10px 8px; border: 1px solid #e0e0e0; font-size: 13px; color: #333;"><?php echo e($row['plate_number'], false); ?></td>
                         <td style="padding: 10px 8px; border: 1px solid #e0e0e0; font-size: 13px; color: #333;"><?php echo e(\Carbon\Carbon::parse($row['start_at'])->format('d.m.Y H:i'), false); ?></td>
                         <td style="padding: 10px 8px; border: 1px solid #e0e0e0; font-size: 13px; color: #333;"><?php echo e(\Carbon\Carbon::parse($row['end_at'])->format('d.m.Y H:i'), false); ?></td>

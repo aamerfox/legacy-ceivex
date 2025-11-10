@@ -15,6 +15,8 @@ use Tobuli\Entities\UserDriver;
 use Tobuli\Entities\Geofence;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Database\QueryException;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 class SpeedReport extends DeviceHistoryReport
@@ -55,20 +57,62 @@ class SpeedReport extends DeviceHistoryReport
             ];
 
         // Get positions directly from database since DeviceHistory is not working
-        $positions = DB::connection('traccar_mysql')
-            ->table('positions_' . $device->traccar_device_id)
-            ->whereBetween('time', [$this->getDateFrom(), $this->getDateTo()])
-            ->orderBy('time')
-            ->get();
-            
-        Log::info('SpeedReport: Device ' . $device->id . ' - Found ' . $positions->count() . ' positions between ' . $this->getDateFrom() . ' and ' . $this->getDateTo());
+        $tableName = 'positions_' . $device->traccar_device_id;
+        
+        // Get the correct database connection from the device's positions relationship
+        $connection = $device->positions()->getRelated()->getConnectionName();
+        $positions = collect();
+        
+        try {
+            $positions = DB::connection($connection)
+                ->table($tableName)
+                ->whereBetween('time', [$this->getDateFrom(), $this->getDateTo()])
+                ->orderBy('time')
+                ->get();
+                
+            Log::info('SpeedReport: Device ' . $device->id . ' - Found ' . $positions->count() . ' positions between ' . $this->getDateFrom() . ' and ' . $this->getDateTo());
+        } catch (QueryException $e) {
+            // Handle table doesn't exist error (SQLSTATE[42S02])
+            if ($e->getCode() == '42S02' || str_contains($e->getMessage(), 'doesn\'t exist') || str_contains($e->getMessage(), 'Base table or view not found')) {
+                Log::warning('SpeedReport: Table ' . $tableName . ' does not exist for device ' . $device->id);
+                
+                // Try to create the table if it doesn't exist
+                try {
+                    $device->createPositionsTable();
+                    Log::info('SpeedReport: Created table ' . $tableName . ' for device ' . $device->id);
+                    
+                    // Retry the query after creating the table (table will be empty, but that's OK)
+                    $positions = DB::connection($connection)
+                        ->table($tableName)
+                        ->whereBetween('time', [$this->getDateFrom(), $this->getDateTo()])
+                        ->orderBy('time')
+                        ->get();
+                } catch (\Exception $createException) {
+                    // If table creation fails or table already exists, just return empty result
+                    Log::warning('SpeedReport: Could not create table ' . $tableName . ' for device ' . $device->id . ': ' . $createException->getMessage());
+                    $positions = collect();
+                }
+            } else {
+                // Re-throw other database errors
+                throw $e;
+            }
+        }
 
+        // Fetch driver information
+        $driverData = $this->getDriverData($device);
+        
+        // Get company, branch, and group names
+        $companyName = $this->getCompanyName($device);
+        $branchName = $this->getBranchName($device);
+        $groupName = $this->getGroupName($device);
+        
         if ($positions->count() == 0) {
             // Return a structure with a default row showing '-' for all fields
             $row = [
                 'row_number' => 1,
-                'site' => '-',
-                'category' => $this->getDeviceCategory($device),
+                'company' => $companyName,
+                'branch' => $branchName,
+                'group' => $groupName,
                 'plate_number' => $device->plate_number ?: '-',
                 'start_at' => $this->getDateFrom(),
                 'end_at' => $this->getDateTo(),
@@ -98,18 +142,12 @@ class SpeedReport extends DeviceHistoryReport
         $maxSpeed = $speeds->max() ?: 0;
         $avgSpeed = $speeds->avg() ?: 0;
         
-        // Fetch driver information
-        $driverData = $this->getDriverData($device);
-        
-        // Get site from first position in the time range
-        $firstPosition = $positions->first();
-        $site = $this->getSiteFromPosition($firstPosition, $device);
-        
-        // Create a single row with calculated data - normalize all fields to '-'
+        // Create a single row with calculated data
         $row = [
             'row_number' => 1,
-            'site' => $site,
-            'category' => $this->getDeviceCategory($device),
+            'company' => $companyName,
+            'branch' => $branchName,
+            'group' => $groupName,
             'plate_number' => $device->plate_number ?: '-',
             'start_at' => $this->getDateFrom(),
             'end_at' => $this->getDateTo(),
@@ -120,7 +158,7 @@ class SpeedReport extends DeviceHistoryReport
             'description' => $driverData['description'],
         ];
         
-        Log::info('SpeedReport: Device ' . $device->id . ' - Successfully processed with site: ' . $site . ', max speed: ' . $maxSpeed . ', avg speed: ' . $avgSpeed);
+        Log::info('SpeedReport: Device ' . $device->id . ' - Successfully processed with company: ' . $companyName . ', branch: ' . $branchName . ', group: ' . $groupName . ', max speed: ' . $maxSpeed . ', avg speed: ' . $avgSpeed);
 
         // Create a mock root group for compatibility with parent class
         $rootGroup = new \Tobuli\History\Group('root');
@@ -186,77 +224,56 @@ class SpeedReport extends DeviceHistoryReport
     }
 
     /**
-     * Get site information from position data using geofence lookup
+     * Get company name from device
      */
-    protected function getSiteFromPosition($position, $device)
+    protected function getCompanyName($device)
     {
-        // Check if position has valid coordinates
-        if (!$position || !$position->latitude || !$position->longitude) {
+        if (!$device) {
             return '-';
         }
 
         try {
-            // Get user from device's users relationship
-            $user = $device->users()->first();
-            if (!$user) {
-                return '-';
+            // Try direct company relationship first
+            if ($device->company_id && $device->company) {
+                return $device->company->name ?: '-';
             }
-            
-            // Use DB-accelerated geofence containment
-            $geofence = DB::table('geofences')
-                ->where('user_id', $user->id)
-                ->where('active', 1)
-                ->where(function($query) use ($position) {
-                    $query->where(function($q) use ($position) {
-                        $q->where('type', 'polygon')
-                          ->whereRaw("ST_CONTAINS(polygon, POINT(?, ?))", [$position->longitude, $position->latitude]);
-                    })->orWhere(function($q) use ($position) {
-                        $q->where('type', 'circle')
-                          ->whereRaw("ST_DISTANCE_SPHERE_2D(?, ?, 
-                            SUBSTRING_INDEX(SUBSTRING_INDEX(center, 'lat\":', -1), ',', 1),
-                            SUBSTRING_INDEX(SUBSTRING_INDEX(center, 'lng\":', -1), '}', 1)
-                          ) <= radius", [$position->latitude, $position->longitude]);
-                    });
-                })
-                ->first();
-                
-            if ($geofence) {
-                return $geofence->name;
+
+            // Fallback: Get from first user's company
+            $user = $device->users()->with('company')->first();
+            if ($user && $user->company) {
+                return $user->company->name ?: '-';
             }
-            
-            // Fallback to address resolution if no geofence found
-            return $this->getAddressFromPosition($position, $user);
-            
         } catch (\Exception $e) {
-            // Log error but don't break the report
-            Log::warning('Failed to fetch site for device ' . $device->id . ': ' . $e->getMessage());
+            Log::warning('Failed to fetch company for device ' . $device->id . ': ' . $e->getMessage());
         }
         
         return '-';
     }
 
     /**
-     * Get address from position as fallback when no geofence found
+     * Get branch name from device
      */
-    protected function getAddressFromPosition($position, $user)
+    protected function getBranchName($device)
     {
-        try {
-            // Use GeoLocation service to resolve address
-            $geoLocation = new \Tobuli\Helpers\GeoLocation\GeoLocation();
-            $address = $geoLocation->resolveLocationHandled($user, $position->latitude, $position->longitude);
-            
-            return $address ?: '-';
-        } catch (\Exception $e) {
-            Log::warning('Failed to resolve address for position: ' . $e->getMessage());
+        if (!$device) {
             return '-';
         }
+        
+        try {
+            if ($device->branch_id && $device->branch) {
+                return $device->branch->name ?: '-';
+            }
+        } catch (\Exception $e) {
+            Log::warning('Failed to fetch branch for device ' . $device->id . ': ' . $e->getMessage());
+        }
+        
+        return '-';
     }
 
-
     /**
-     * Get device category/group name
+     * Get device group name
      */
-    protected function getDeviceCategory($device)
+    protected function getGroupName($device)
     {
         if (!$device || !$device->group_id) {
             return '-';

@@ -71,7 +71,23 @@ abstract class CsvReader extends Reader implements RemapInterface
             $row = str_getcsv($row, $this->delimiter);
         }
 
-        return empty($headers) ? $row : array_combine($headers, $row);
+        if (empty($headers)) {
+            return $row;
+        }
+
+        // Ensure row has the same number of elements as headers
+        $headerCount = count($headers);
+        $rowCount = count($row);
+        
+        if ($rowCount < $headerCount) {
+            // Pad row with empty strings if it has fewer columns
+            $row = array_pad($row, $headerCount, '');
+        } elseif ($rowCount > $headerCount) {
+            // Truncate row if it has more columns
+            $row = array_slice($row, 0, $headerCount);
+        }
+
+        return array_combine($headers, $row);
     }
 
     private function readFile($file, &$rows, &$headerRow)
