@@ -16,7 +16,7 @@ class UserDriverModalHelper extends ModalHelper
         $this->checkException('drivers', 'view');
 
         $drivers = UserDriver::userAccessible($this->user)
-            ->with('device')
+            ->with(['device', 'company', 'branch', 'devices.groups'])
             ->search(request()->input('search'))
             ->toPaginator(
                 request()->input('limit', 10),

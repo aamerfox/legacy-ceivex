@@ -36,6 +36,21 @@ class DriverExcelReader extends ExcelReader
         return true;
     }
 
+    public function remapHeaders(array &$headers)
+    {
+        // Normalize headers: remove asterisks, trim whitespace, convert to lowercase
+        foreach ($headers as &$header) {
+            $header = trim($header);
+            // Remove asterisk if present
+            $header = rtrim($header, '*');
+            // Convert to lowercase for matching
+            $header = strtolower($header);
+        }
+
+        // Call parent remapHeaders for any field mapping
+        parent::remapHeaders($headers);
+    }
+
     protected function parseRow($row, $headers = [])
     {
         $row = parent::parseRow($row, $headers);

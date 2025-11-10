@@ -17,6 +17,10 @@ class DriverImporter extends Importer
     {
         $data = $this->mergeDefaults($data);
         $data = $this->setUser($data, $additionals);
+        
+        // Normalize data types BEFORE validation (Excel reads numbers as integers/floats)
+        $data = $this->normalizeDataTypes($data);
+        
         $data = $this->resolveCompanyAndBranch($data);
 
         if (!$this->validate($data)) {
@@ -30,6 +34,19 @@ class DriverImporter extends Importer
         }
 
         $this->create($data);
+    }
+
+    private function normalizeDataTypes(array $data): array
+    {
+        // Convert numeric values to strings for string fields (Excel reads numbers as integers/floats)
+        $stringFields = ['employee_number', 'rfid', 'phone', 'email', 'description'];
+        foreach ($stringFields as $field) {
+            if (isset($data[$field]) && !is_string($data[$field]) && is_numeric($data[$field])) {
+                $data[$field] = (string)$data[$field];
+            }
+        }
+
+        return $data;
     }
 
     private function resolveCompanyAndBranch($data)
@@ -84,6 +101,15 @@ class DriverImporter extends Importer
 
         if (isset($data['end_shift']) && !empty($data['end_shift'])) {
             $data['end_shift'] = $this->normalizeTime($data['end_shift']);
+        }
+
+        // Convert company_id and branch_id to integers if they're numeric strings
+        if (isset($data['company_id']) && !empty($data['company_id']) && is_numeric($data['company_id'])) {
+            $data['company_id'] = (int)$data['company_id'];
+        }
+
+        if (isset($data['branch_id']) && !empty($data['branch_id']) && is_numeric($data['branch_id'])) {
+            $data['branch_id'] = (int)$data['branch_id'];
         }
 
         // Clean up empty strings to null

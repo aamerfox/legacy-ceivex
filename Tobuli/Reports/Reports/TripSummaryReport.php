@@ -1,0 +1,872 @@
+<?php
+
+namespace Tobuli\Reports\Reports;
+
+use Carbon\Carbon;
+use Formatter;
+use Illuminate\Support\Facades\DB;
+use Tobuli\Entities\DeviceGroup;
+use Tobuli\Entities\Event;
+use Tobuli\History\Actions\Distance;
+use Tobuli\History\Actions\Drivers;
+use Tobuli\History\Actions\DriveStop;
+use Tobuli\History\Actions\Duration;
+use Tobuli\History\Actions\EngineHours;
+use Tobuli\History\Actions\Fuel;
+use Tobuli\History\Actions\GroupDriveStop;
+use Tobuli\History\Actions\Odometer;
+use Tobuli\History\Actions\OverspeedStatic;
+use Tobuli\History\Actions\Speed;
+use Tobuli\History\Group;
+use Tobuli\Reports\DeviceHistoryReport;
+
+class TripSummaryReport extends DeviceHistoryReport
+{
+    const TYPE_ID = 101;
+
+    protected $disableFields = ['geofences', 'show_addresses', 'zones_instead', 'speed_limit'];
+
+    protected $currentDevice;
+
+    public function typeID()
+    {
+        return self::TYPE_ID;
+    }
+
+    public function title()
+    {
+        return trans('front.trip_summary_report');
+    }
+
+    protected function getActionsList()
+    {
+        return [
+            DriveStop::class,
+            Duration::class,
+            Distance::class,
+            Speed::class,
+            Fuel::class,
+            EngineHours::class,
+            Drivers::class,
+            OverspeedStatic::class,
+            Odometer::class,
+            GroupDriveStop::class, // Required to create drive/stop groups
+        ];
+    }
+
+    protected function getTable($data)
+    {
+        $rows = [];
+        $tripRows = [];
+
+        // Get all groups to count trips
+        $groups = $data['groups']->all();
+
+        // Get root stats
+        $root = $data['root'];
+
+        // Get device - stored during generateDevice
+        $device = $this->currentDevice;
+
+        if (!$device) {
+            return [
+                'rows'   => [],
+                'totals' => [],
+            ];
+        }
+
+        // Count drive groups (trips) and build trip rows
+        $tripCount = 0;
+        $cumulativeDistance = 0;
+        $tripRows = []; // Initialize trips array
+
+        foreach ($groups as $group) {
+            // Check if this is a drive group (trip)
+            // Groups can be: 'drive', 'stop', etc.
+            if ($group->getKey() === 'drive') {
+                $tripCount++;
+
+                // Get trip data
+                $startPos = $group->getStartPosition();
+                $endPos   = $group->getEndPosition();
+                
+                $tripDistance = $group->stats()->has('distance') ? $group->stats()->get('distance')->get() : 0;
+                $cumulativeDistance += $tripDistance;
+                
+                // Get driver from group
+                $tripDriver = $this->getDriverFromGroup($group, $device);
+                
+                // Get odometer values
+                $startOdometer = $this->getOdometerValue($startPos);
+                $endOdometer = $this->getOdometerValue($endPos);
+                
+                // Build trip row - ensure all values are strings (except arrays)
+                $startLocation = $startPos ? $this->getLocation($startPos) : '-';
+                $endLocation = $endPos ? $this->getLocation($endPos) : '-';
+                
+                // Get status color for this trip
+                $statusColor = $this->getTripStatusColor($group, $device);
+                
+                $tripRow = [
+                    'start_time'             => (string)($startPos ? Formatter::dtime()->human($startPos->time) : '-'),
+                    'start_location'         => (string)(is_string($startLocation) ? $startLocation : '-'),
+                    'start_odometer'         => (string)($startOdometer ?? '-'),
+                    'start_coordinate'       => (string)($startPos ? "({$startPos->latitude}, {$startPos->longitude})" : '-'),
+                    'end_time'               => (string)($endPos ? Formatter::dtime()->human($endPos->time) : '-'),
+                    'end_location'           => (string)(is_string($endLocation) ? $endLocation : '-'),
+                    'end_odometer'           => (string)($endOdometer ?? '-'),
+                    'end_coordinate'         => (string)($endPos ? "({$endPos->latitude}, {$endPos->longitude})" : '-'),
+                    'driver'                 => (string)($tripDriver ?? 'No Dr'),
+                    'distance'               => (string)($group->stats()->has('distance') ? $group->stats()->human('distance') : '0'),
+                    'total_distance'         => (string)(Formatter::distance()->human($cumulativeDistance)),
+                    'running_vs_stop'        => $this->calculateRunningVsStop($group), // Keep as array
+                    'running'                => (string)($group->stats()->has('drive_duration') ? $group->stats()->human('drive_duration') : '00:00:00'),
+                    'idle'                   => (string)($group->stats()->has('engine_idle') ? $group->stats()->human('engine_idle') : '00:00:00'),
+                    'idle_color'             => (string)$this->getColumnStatusColor('idle', $group->stats()->has('engine_idle') ? $group->stats()->human('engine_idle') : '00:00:00', $group, $device),
+                    'work'                   => (string)($group->stats()->has('engine_work') ? $group->stats()->human('engine_work') : '00:00:00'),
+                    'inactive'               => (string)($this->calculateInactiveForGroup($group) ?? '00:00:00'),
+                    'inactive_color'        => (string)$this->getColumnStatusColor('inactive', $this->calculateInactiveForGroup($group) ?? '00:00:00', $group, $device),
+                    'stop'                   => (string)($group->stats()->has('stop_duration') ? $group->stats()->human('stop_duration') : '00:00:00'),
+                    'stop_color'            => (string)$this->getColumnStatusColor('stop', $group->stats()->has('stop_duration') ? $group->stats()->human('stop_duration') : '00:00:00', $group, $device),
+                    'running_color'         => (string)$this->getColumnStatusColor('running', $group->stats()->has('drive_duration') ? $group->stats()->human('drive_duration') : '00:00:00', $group, $device),
+                    'speed_avg'              => (int)($group->stats()->has('speed_avg') ? round($group->stats()->get('speed_avg')->get()) : 0),
+                    'speed_max'              => (int)($group->stats()->has('speed_max') ? round($group->stats()->get('speed_max')->get()) : 0),
+                    'cost_based_on_distance' => 'NA',
+                    'cost_based_on_duration' => 'NA',
+                    'over_speed'             => (int)($group->stats()->has('overspeed_count') ? $group->stats()->get('overspeed_count')->get() : 0),
+                    'alerts'                 => (int)($this->getAlertsCountForTrip($device, $startPos, $endPos) ?? 0),
+                    'show_path'              => (string)($this->getPlaybackUrl($device) ?? ''),
+                    'status_color'           => (string)$statusColor, // Status color for this trip
+                ];
+                
+                $tripRows[] = $tripRow;
+            }
+        }
+        
+        // Debug: Log trips count (remove in production)
+        // \Log::info('TripSummaryReport trips:', [
+        //     'device_id' => $device->id,
+        //     'device_name' => $device->name,
+        //     'total_groups' => count($groups),
+        //     'drive_groups' => $tripCount,
+        //     'trips_array_count' => count($tripRows)
+        // ]);
+
+        // Calculate working days
+        $workingDays = $this->calculateWorkingDays($root);
+
+        // Get driver information
+        $driver = $this->getDriverInfo($device);
+
+        // Get first and last ignition times
+        $firstIgnitionOn = $this->getFirstIgnitionOn($root);
+        $lastIgnitionOff = $this->getLastIgnitionOff($root);
+
+        // Calculate running vs stop ratio
+        $runningVsStop = $this->calculateRunningVsStop($root);
+
+        // Get alerts count
+        $alertsCount = $this->getAlertsCount($device);
+
+        // Get company and branch names
+        $companyName = '';
+        $branchName = '';
+        
+        try {
+            if ($device->company_id && $device->company) {
+                $companyName = $device->company->name ?? '';
+            }
+        } catch (\Exception $e) {
+            $companyName = '';
+        }
+        
+        try {
+            if ($device->branch_id && $device->branch) {
+                $branchName = $device->branch->name ?? '';
+            }
+        } catch (\Exception $e) {
+            $branchName = '';
+        }
+        
+        // Build device row data - ensure all values are strings (except arrays)
+        $row = [
+            'company'                    => (string)($companyName ?: ''),
+            'branch'                     => (string)($branchName ?: ''),
+            'department'                 => (string)($this->getDepartment($device) ?? '-'),
+            'object'                     => (string)($this->getObjectInfo($device) ?? '-'),
+            'vehicle_brand'              => (string)($device->vehicle_brand ?? '-'),
+            'vehicle_model'              => (string)($device->vehicle_model ?? '-'),
+            'driver'                     => (string)($driver['name'] ?? 'No Dr'),
+            'imei_no'                    => (string)($device->imei ?? '-'),
+            'distance'                   => (string)($root->stats()->has('distance') ? $root->stats()->human('distance') : '0'),
+            'running'                    => (string)($root->stats()->has('drive_duration') ? $root->stats()->human('drive_duration') : '00:00:00'),
+            'idle'                       => (string)($root->stats()->has('engine_idle') ? $root->stats()->human('engine_idle') : '00:00:00'),
+            'stop'                       => (string)($root->stats()->has('stop_duration') ? $root->stats()->human('stop_duration') : '00:00:00'),
+            'inactive'                   => (string)($this->calculateInactive($root) ?? '00:00:00'),
+            'work'                       => (string)($root->stats()->has('engine_work') ? $root->stats()->human('engine_work') : '00:00:00'),
+            'working_days'               => (string)($workingDays ?? '0'),
+            'running_vs_stop'            => $runningVsStop, // Keep as array for progress bar
+            'first_ignition_on_time'     => (string)($firstIgnitionOn['time'] ?? '-'),
+            'first_ignition_on_location' => (string)($firstIgnitionOn['location'] ?? '-'),
+            'last_ignition_off_time'     => (string)($lastIgnitionOff['time'] ?? '-'),
+            'last_ignition_off_location' => (string)($lastIgnitionOff['location'] ?? '-'),
+            'speed_avg'                  => (int)($root->stats()->has('speed_avg') ? round($root->stats()->get('speed_avg')->get()) : 0),
+            'speed_max'                  => (int)($root->stats()->has('speed_max') ? round($root->stats()->get('speed_max')->get()) : 0),
+            'cost_based_on_distance'     => 'NA',
+            'cost_based_on_duration'     => 'NA',
+            'over_speed'                 => (int)($root->stats()->has('overspeed_count') ? $root->stats()->get('overspeed_count')->get() : 0),
+            'alerts'                     => (int)($alertsCount ?? 0),
+            'no_of_trip'                 => (int)($tripCount ?? 0),
+            'playback'                   => (string)($this->getPlaybackUrl($device) ?? ''),
+            'trips'                      => $tripRows, // Keep as array for trip details
+        ];
+
+        $rows[] = $row;
+
+        return [
+            'rows'   => $rows,
+            'totals' => [],
+        ];
+    }
+
+    /**
+     * Get department (group name) from user_device_pivot -> device_groups
+     * 
+     * DATA FLOW EXPLANATION:
+     * ======================
+     * 1. Device belongs to many Groups (many-to-many relationship)
+     * 2. The pivot table is: user_device_pivot
+     *    - Columns: device_id, user_id, group_id
+     *    - This allows same device to belong to different groups for different users
+     * 3. Group information is in: device_groups table
+     *    - Column: title (this is the department name)
+     * 
+     * QUERY FLOW:
+     * -----------
+     * Step 1: Find which group this device belongs to for current user
+     *   SELECT group_id FROM user_device_pivot 
+     *   WHERE device_id = ? AND user_id = ?
+     * 
+     * Step 2: Get group title (department name)
+     *   SELECT title FROM device_groups WHERE id = ?
+     * 
+     * RESULT: Returns the department/group name as string
+     */
+    protected function getDepartment($device)
+    {
+        if (!$device) {
+            return '-';
+        }
+
+        try {
+            // Get group_id from user_device_pivot table
+            $pivot = DB::table('user_device_pivot')
+                ->where('device_id', $device->id)
+                ->where('user_id', $this->user->id)
+                ->first();
+
+            if (!$pivot || !$pivot->group_id) {
+                return '-';
+            }
+
+            // Try to get group from cache first
+            $group = runCacheEntity(DeviceGroup::class, $pivot->group_id)->first();
+
+
+            if ($group) {
+                // Handle both object and array
+                if (is_object($group)) {
+                    return $group->title ?? '-';
+                } elseif (is_array($group)) {
+                    return $group['title'] ?? '-';
+                }
+            }
+
+            // Fallback: direct query if cache fails
+            $group = DeviceGroup::find($pivot->group_id);
+            if ($group) {
+                if (is_object($group)) {
+                    return $group->title ?? '-';
+                } elseif (is_array($group)) {
+                    return $group['title'] ?? '-';
+                }
+            }
+
+            // Last fallback: direct DB query
+            $groupData = DB::table('device_groups')
+                ->where('id', $pivot->group_id)
+                ->first();
+            
+            if ($groupData) {
+                return $groupData->title ?? '-';
+            }
+        } catch (\Exception $e) {
+            // If any error occurs, just return '-'
+            return '-';
+        }
+
+        return '-';
+    }
+
+    /**
+     * Get object information (name, type, seating)
+     */
+    protected function getObjectInfo($device)
+    {
+        if (!$device) {
+            return '-';
+        }
+
+        $name = $device->name ?? '-';
+        $type = $device->vehicle_type ?? $device->device_model ?? '-';
+
+        // Try to get seating capacity from custom fields or device model
+        $seating = $this->getSeatingCapacity($device);
+
+        if ($seating) {
+            return "{$name} - {$type} - {$seating} SEATER";
+        }
+
+        return "{$name} - {$type}";
+    }
+
+    /**
+     * Get seating capacity from device
+     */
+    protected function getSeatingCapacity($device)
+    {
+        // Check custom fields first
+        if ($device->custom_data && is_array($device->custom_data)) {
+            foreach ($device->custom_data as $key => $value) {
+                if (stripos($key, 'seating') !== false || stripos($key, 'seat') !== false) {
+                    return $value;
+                }
+            }
+        }
+
+        // Check if there's a seating field in device model
+        if ($device->model_id && $device->deviceType) {
+            // Could check device model table for seating info
+        }
+
+        return null;
+    }
+
+    /**
+     * Get driver information
+     */
+    protected function getDriverInfo($device)
+    {
+        if (!$device) {
+            return ['name' => 'No Dr', 'id' => null];
+        }
+
+        // Get current driver
+        if ($device->current_driver_id && $device->driver) {
+            return [
+                'name' => $device->driver->name ?? 'No Dr',
+                'id'   => $device->driver->id,
+            ];
+        }
+
+        // Try to get from history drivers
+        return ['name' => 'No Dr', 'id' => null];
+    }
+
+    /**
+     * Calculate working days
+     */
+    protected function calculateWorkingDays($root)
+    {
+        if (!$root->getStartPosition() || !$root->getEndPosition()) {
+            return 0;
+        }
+
+        $startDate = Carbon::parse($root->getStartPosition()->time)->startOfDay();
+        $endDate   = Carbon::parse($root->getEndPosition()->time)->startOfDay();
+
+        $days = $startDate->diffInDays($endDate) + 1;
+
+        return round($days, 1);
+    }
+
+    /**
+     * Get first ignition on time and location
+     */
+    protected function getFirstIgnitionOn($root)
+    {
+        if (!$root->getStartPosition()) {
+            return ['time' => '-', 'location' => '-'];
+        }
+
+        $time     = Formatter::dtime()->human($root->getStartPosition()->time);
+        $location = $this->getLocation($root->getStartPosition());
+
+        // Ensure location is string (getLocation returns HTML string)
+        $location = is_string($location) ? $location : '-';
+
+        return [
+            'time'     => (string)$time,
+            'location' => (string)$location,
+        ];
+    }
+
+    /**
+     * Get last ignition off time and location
+     */
+    protected function getLastIgnitionOff($root)
+    {
+        if (!$root->getEndPosition()) {
+            return ['time' => '-', 'location' => '-'];
+        }
+
+        $time     = Formatter::dtime()->human($root->getEndPosition()->time);
+        $location = $this->getLocation($root->getEndPosition());
+
+        // Ensure location is string (getLocation returns HTML string)
+        $location = is_string($location) ? $location : '-';
+
+        return [
+            'time'     => (string)$time,
+            'location' => (string)$location,
+        ];
+    }
+
+    /**
+     * Calculate running vs stop ratio (progress bar percentage)
+     */
+    protected function calculateRunningVsStop($root)
+    {
+        $driveDuration = $root->stats()->has('drive_duration') ? $root->stats()->get('drive_duration')->get() : 0;
+        $stopDuration  = $root->stats()->has('stop_duration') ? $root->stats()->get('stop_duration')->get() : 0;
+
+        $total = $driveDuration + $stopDuration;
+
+        if ($total == 0) {
+            return [
+                'running_percent' => 0,
+                'stop_percent'    => 0,
+            ];
+        }
+
+        return [
+            'running_percent' => round(($driveDuration / $total) * 100, 1),
+            'stop_percent'    => round(($stopDuration / $total) * 100, 1),
+        ];
+    }
+
+    /**
+     * Calculate inactive time
+     */
+    protected function calculateInactive($root)
+    {
+        // Inactive = total time - (running + stopped + idle)
+        $totalDuration = $root->stats()->has('duration') ? $root->stats()->get('duration')->get() : 0;
+        $driveDuration = $root->stats()->has('drive_duration') ? $root->stats()->get('drive_duration')->get() : 0;
+        $stopDuration  = $root->stats()->has('stop_duration') ? $root->stats()->get('stop_duration')->get() : 0;
+        $idleDuration  = $root->stats()->has('engine_idle') ? $root->stats()->get('engine_idle')->get() : 0;
+
+        $activeDuration   = $driveDuration + $stopDuration + $idleDuration;
+        $inactiveDuration = $totalDuration - $activeDuration;
+
+        if ($inactiveDuration < 0) {
+            $inactiveDuration = 0;
+        }
+
+        return Formatter::duration()->human($inactiveDuration);
+    }
+
+    /**
+     * Get alerts count for device in date range
+     */
+    protected function getAlertsCount($device)
+    {
+        if (!$device) {
+            return 0;
+        }
+
+        try {
+            $count = Event::where('device_id', $device->id)
+                ->whereBetween('time', [$this->date_from, $this->date_to])
+                ->count();
+
+            return $count;
+        } catch (\Exception $e) {
+            return 0;
+        }
+    }
+
+    /**
+     * Get playback URL
+     */
+    protected function getPlaybackUrl($device)
+    {
+        if (!$device) {
+            return null;
+        }
+
+        // Generate playback URL based on device and date range
+        $dateFrom = Formatter::time()->convert($this->date_from);
+        $dateTo   = Formatter::time()->convert($this->date_to);
+
+        return route('history.index', [
+            'device_id' => $device->id,
+            'date_from' => $dateFrom,
+            'date_to'   => $dateTo,
+        ]);
+    }
+
+    /**
+     * Get driver from group (trip)
+     */
+    protected function getDriverFromGroup($group, $device)
+    {
+        // Try to get driver from group stats
+        if ($group->stats()->has('drivers')) {
+            $drivers = $group->stats()->get('drivers')->get();
+            if (!empty($drivers) && is_array($drivers)) {
+                $driverId = array_key_first($drivers);
+                if ($driverId) {
+                    $driver = \Tobuli\Entities\UserDriver::find($driverId);
+                    if ($driver) {
+                        $name = is_object($driver) ? ($driver->name ?? '') : ($driver['name'] ?? '');
+                        $idNumber = is_object($driver) ? ($driver->id_number ?? '') : ($driver['id_number'] ?? '');
+                        return trim($name . ' ' . $idNumber);
+                    }
+                }
+            }
+        }
+
+        // Fallback to device current driver
+        if ($device && $device->current_driver_id && $device->driver) {
+            $name = $device->driver->name ?? '';
+            $idNumber = $device->driver->id_number ?? '';
+            return trim($name . ' ' . $idNumber);
+        }
+
+        return 'No Dr';
+    }
+
+    /**
+     * Get odometer value from position
+     */
+    protected function getOdometerValue($position)
+    {
+        if (!$position) {
+            return '-';
+        }
+
+        // Try to get odometer from position other/parameters
+        if (isset($position->other) && is_array($position->other)) {
+            foreach (['odometer', 'totalDistance', 'distance'] as $key) {
+                if (isset($position->other[$key])) {
+                    return Formatter::distance()->human($position->other[$key]);
+                }
+            }
+        }
+
+        return '-';
+    }
+
+    /**
+     * Calculate inactive time for a group (trip)
+     */
+    protected function calculateInactiveForGroup($group)
+    {
+        $totalDuration = $group->stats()->has('duration') ? $group->stats()->get('duration')->get() : 0;
+        $driveDuration = $group->stats()->has('drive_duration') ? $group->stats()->get('drive_duration')->get() : 0;
+        $stopDuration = $group->stats()->has('stop_duration') ? $group->stats()->get('stop_duration')->get() : 0;
+        $idleDuration = $group->stats()->has('engine_idle') ? $group->stats()->get('engine_idle')->get() : 0;
+
+        $activeDuration = $driveDuration + $stopDuration + $idleDuration;
+        $inactiveDuration = $totalDuration - $activeDuration;
+
+        if ($inactiveDuration < 0) {
+            $inactiveDuration = 0;
+        }
+
+        return Formatter::duration()->human($inactiveDuration);
+    }
+
+    /**
+     * Get alerts count for a trip (between start and end positions)
+     */
+    protected function getAlertsCountForTrip($device, $startPos, $endPos)
+    {
+        if (!$device || !$startPos || !$endPos) {
+            return 0;
+        }
+
+        try {
+            $count = Event::where('device_id', $device->id)
+                ->whereBetween('time', [$startPos->time, $endPos->time])
+                ->count();
+
+            return $count;
+        } catch (\Exception $e) {
+            return 0;
+        }
+    }
+
+    /**
+     * Get status color for a trip based on group stats
+     * Status colors:
+     * - Moving (Green): When device is moving (has drive_duration)
+     * - Idle (Yellow): When engine is on but not moving (has engine_idle)
+     * - Stop (Red): When device is stopped (has stop_duration)
+     * - Inactive (Blue): When device is inactive (no activity)
+     * - Never Connected (Gray): When device never connected
+     */
+    protected function getTripStatusColor($group, $device)
+    {
+        // Get device icon colors or default from config
+        $iconColors = $device->icon_colors ?? [];
+        $defaultColors = settings('device.status_colors.colors', [
+            'moving' => 'green',
+            'stopped' => 'yellow',
+            'offline' => 'red',
+            'engine' => 'yellow',
+        ]);
+
+        // Determine status based on group stats
+        $hasDriveDuration = $group->stats()->has('drive_duration') && $group->stats()->get('drive_duration')->get() > 0;
+        $hasEngineIdle = $group->stats()->has('engine_idle') && $group->stats()->get('engine_idle')->get() > 0;
+        $hasStopDuration = $group->stats()->has('stop_duration') && $group->stats()->get('stop_duration')->get() > 0;
+        $hasEngineWork = $group->stats()->has('engine_work') && $group->stats()->get('engine_work')->get() > 0;
+
+        // Status priority: Moving > Idle > Stop > Inactive
+        if ($hasDriveDuration) {
+            // Moving (Green)
+            $color = $iconColors['moving'] ?? $defaultColors['moving'] ?? 'green';
+            return $this->normalizeColor($color, '#00FF00');
+        } elseif ($hasEngineIdle || $hasEngineWork) {
+            // Idle (Yellow) - Engine on but not moving
+            $color = $iconColors['engine'] ?? $defaultColors['engine'] ?? 'yellow';
+            return $this->normalizeColor($color, '#FFFF00');
+        } elseif ($hasStopDuration) {
+            // Stop (Red)
+            $color = $iconColors['stopped'] ?? $defaultColors['stopped'] ?? 'yellow';
+            return $this->normalizeColor($color, '#FF0000');
+        } else {
+            // Inactive (Blue) or Never Connected (Gray)
+            // Check if device is offline
+            if (!$device->active) {
+                $color = $iconColors['offline'] ?? $defaultColors['offline'] ?? 'red';
+                return $this->normalizeColor($color, '#808080');
+            }
+            // Default to inactive (blue)
+            return '#0000FF'; // Blue for inactive
+        }
+    }
+    
+    /**
+     * Get status color for a column based on value
+     */
+    protected function getColumnStatusColor($columnName, $value, $group, $device)
+    {
+        $iconColors = $device->icon_colors ?? [];
+        $defaultColors = settings('device.status_colors.colors', [
+            'moving' => 'green',
+            'stopped' => 'yellow',
+            'offline' => 'red',
+            'engine' => 'yellow',
+        ]);
+        
+        // Convert value to seconds for comparison
+        $valueSeconds = 0;
+        if (is_string($value) && preg_match('/(\d+):(\d+):(\d+)/', $value, $matches)) {
+            $valueSeconds = (int)$matches[1] * 3600 + (int)$matches[2] * 60 + (int)$matches[3];
+        }
+        
+        switch ($columnName) {
+            case 'idle':
+                // Idle (Yellow) - if has idle time
+                if ($valueSeconds > 0) {
+                    $color = $iconColors['engine'] ?? $defaultColors['engine'] ?? 'yellow';
+                    return $this->normalizeColor($color, '#FFFF00');
+                }
+                break;
+            case 'stop':
+                // Stop (Red) - if has stop time
+                if ($valueSeconds > 0) {
+                    $color = $iconColors['stopped'] ?? $defaultColors['stopped'] ?? 'yellow';
+                    return $this->normalizeColor($color, '#FF0000');
+                }
+                break;
+            case 'running':
+                // Moving (Green) - if has running time
+                if ($valueSeconds > 0) {
+                    $color = $iconColors['moving'] ?? $defaultColors['moving'] ?? 'green';
+                    return $this->normalizeColor($color, '#00FF00');
+                }
+                break;
+            case 'inactive':
+                // Inactive (Blue) - if has inactive time
+                if ($valueSeconds > 0) {
+                    return '#0000FF'; // Blue
+                }
+                break;
+        }
+        
+        return 'transparent'; // No color if no value
+    }
+    
+    /**
+     * Normalize color to hex format
+     */
+    protected function normalizeColor($color, $default = '#000000')
+    {
+        if (empty($color)) {
+            return $default;
+        }
+        
+        // If already hex format
+        if (strpos($color, '#') === 0) {
+            return $color;
+        }
+        
+        // Convert color name to hex
+        $colorMap = [
+            'green' => '#00FF00',
+            'yellow' => '#FFFF00',
+            'red' => '#FF0000',
+            'blue' => '#0000FF',
+            'gray' => '#808080',
+            'grey' => '#808080',
+        ];
+        
+        if (isset($colorMap[strtolower($color)])) {
+            return $colorMap[strtolower($color)];
+        }
+        
+        // Try to convert if it's a hex number without #
+        if (ctype_xdigit($color)) {
+            return '#' . $color;
+        }
+        
+        return $default;
+    }
+
+    /**
+     * Override generateDevice to set current device
+     * 
+     * DATA SOURCE EXPLANATION:
+     * ========================
+     * 
+     * 1. DEVICE DATA:
+     *    - Source: devices table
+     *    - Relationship: devices.traccar_device_id -> traccar_devices.id
+     *    - Fields used: name, imei, vehicle_brand, vehicle_model, etc.
+     * 
+     * 2. TRACCAR DEVICE DATA:
+     *    - Source: traccar_devices table
+     *    - Access: $device->traccar (hasOne relationship)
+     *    - Contains: latestPosition_id, database_id, speed, time, etc.
+     * 
+     * 3. POSITIONS DATA (GPS locations):
+     *    - Source: positions_{traccar_device_id} table in ANOTHER database
+     *    - Database: Specified by traccar_devices.database_id
+     *    - Access: $device->positions() or $device->traccar->positions()
+     *    - Table name: "positions_" + traccar_device_id
+     *    - Example: If traccar_device_id = 123, table is "positions_123"
+     *    - Connection: Automatically handled by TraccarDevice model
+     *    - Contains: latitude, longitude, time, speed, distance, etc.
+     * 
+     * 4. DISTANCE CALCULATION:
+     *    - Calculated from positions table by DeviceHistory system
+     *    - Uses Haversine formula or stored distance field
+     *    - Automatically handled by Distance action class
+     * 
+     * 5. DEPARTMENT DATA:
+     *    - Source: user_device_pivot -> device_groups
+     *    - See getDepartment() method for details
+     * 
+     * HOW IT WORKS:
+     * ------------
+     * - DeviceHistoryReport (parent class) calls getDeviceHistoryData($device)
+     * - This queries positions from positions_{id} table in other DB
+     * - Groups positions into drive/stop segments (trips)
+     * - Calculates statistics (distance, speed, duration, etc.)
+     * - Returns grouped data with statistics
+     */
+    protected function generateDevice($device)
+    {
+        // Store current device for use in getTable
+        $this->currentDevice = $device;
+
+        if ($error = $this->precheckError($device))
+            return [
+                'meta'  => $this->getDeviceMeta($device),
+                'error' => $error
+            ];
+
+        $data = $this->getDeviceHistoryData($device);
+
+        if ($this->isEmptyResult($data))
+            return null;
+
+        // Aggregate stats across all devices for totals row
+        $this->group->applyArray($data['root']->stats()->only([
+            'distance',
+            'drive_duration',
+            'stop_duration',
+            'engine_idle',
+            'engine_work',
+            'speed_avg',
+            'speed_max',
+            'overspeed_count',
+        ]));
+
+        // Get table data with device context
+        $tableData = $this->getTable($data);
+
+        return [
+            'meta'   => $this->getDeviceMeta($device) + $this->getHistoryMeta($data['root']),
+            'table'  => $tableData,
+            'totals' => $this->getTotals($data['root'])
+        ];
+    }
+
+    /**
+     * Override generate to load company and branch relationships
+     */
+    protected function generate()
+    {
+        $this->group = new Group('report');
+
+        // Load devices with company and branch relationships for better performance
+        $this->getDevicesQuery()
+            ->with(['company', 'branch'])
+            ->chunk(1000, function ($devices) {
+                foreach ($devices as $device) {
+                    $data = $this->generateDevice($device);
+
+                    if ($this->getSkipBlankResults() && empty($data))
+                        continue;
+
+                    $this->items[] = $data ? $data : [
+                        'meta' => $this->getDeviceMeta($device),
+                        'error' => trans('front.nothing_found_request')
+                    ];
+                }
+            });
+
+        $this->totals = $this->getDataFromGroup($this->group, $this->group->stats()->keys());
+    }
+
+    /**
+     * After generating all devices, create totals row from aggregated stats
+     */
+    protected function afterGenerate()
+    {
+        // Calculate totals from aggregated group stats
+        if (count($this->items) > 0) {
+            // Get aggregated totals from $this->group
+            $aggregatedTotals = $this->getTotals($this->group);
+            
+            // Store totals for use in view
+            $this->totals = $aggregatedTotals;
+        }
+    }
+}
+
