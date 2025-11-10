@@ -330,6 +330,12 @@
     #report-content .panel {
         margin-bottom: 20px;
     }
+    
+    /* Bootstrap Select dropdown fixes */
+    #reports_create .bootstrap-select .dropdown-menu {
+        z-index: 999999 !important;
+        max-height: 50vh !important;
+    }
 </style>
 @stop
 
@@ -1274,5 +1280,4 @@
         }
     </script>
 @stop
-
 

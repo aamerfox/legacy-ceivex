@@ -330,6 +330,12 @@
     #report-content .panel {
         margin-bottom: 20px;
     }
+    
+    /* Bootstrap Select dropdown fixes */
+    #reports_create .bootstrap-select .dropdown-menu {
+        z-index: 999999 !important;
+        max-height: 50vh !important;
+    }
 </style>
 <?php $__env->stopSection(); ?>
 
@@ -1303,7 +1309,6 @@
         }
     </script>
 <?php $__env->stopSection(); ?>
-
 
 
 <?php echo $__env->make('Frontend.Layouts.modal', \Illuminate\Support\Arr::except(get_defined_vars(), ['__data', '__path']))->render(); ?><?php /**PATH C:\laragon6\www\saudix\Tobuli/Views/Frontend/Reports/create.blade.php ENDPATH**/ ?>
