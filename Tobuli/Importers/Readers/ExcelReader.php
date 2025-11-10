@@ -19,7 +19,7 @@ abstract class ExcelReader extends Reader implements RemapInterface
         $this->remapHeaders($headerRow);
 
         foreach ($rows as $key => $row) {
-            $rows[$key] = array_combine($headerRow, $row);
+            $rows[$key] = $this->parseRow($row, $headerRow);
         }
 
         if (!is_array($headerRow)) {
@@ -54,7 +54,7 @@ abstract class ExcelReader extends Reader implements RemapInterface
             list($headerRow, $rows) = $this->getRows($file);
 
             $this->remapHeaders($headerRow);
-        } catch (\PHPExcel_Reader_Exception $e) {
+        } catch (\Exception $e) {
             return false;
         }
 
@@ -75,7 +75,23 @@ abstract class ExcelReader extends Reader implements RemapInterface
 
     protected function parseRow($row, $headers = [])
     {
-        return empty($headers) ? $row : array_combine($headers, $row);
+        if (empty($headers)) {
+            return $row;
+        }
+
+        // Ensure row has the same number of elements as headers
+        $headerCount = count($headers);
+        $rowCount = count($row);
+        
+        if ($rowCount < $headerCount) {
+            // Pad row with empty strings if it has fewer columns
+            $row = array_pad($row, $headerCount, '');
+        } elseif ($rowCount > $headerCount) {
+            // Truncate row if it has more columns
+            $row = array_slice($row, 0, $headerCount);
+        }
+
+        return array_combine($headers, $row);
     }
 
     private function getRows($file): array

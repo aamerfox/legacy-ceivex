@@ -11,6 +11,9 @@
             ]) !!}
         </div>
     </div>
+    <a href="javascript:" class="btn btn-action" data-url="{!!route('user_drivers.import')!!}" data-modal="user_drivers_import" type="button">
+        <i class="icon import"></i> {{ trans('front.import') }}
+    </a>
     <a href="javascript:" class="btn btn-action" data-url="{!!route('user_drivers.create')!!}" data-modal="user_drivers_create" type="button">
         <i class="icon add"></i> {{ trans('front.add_driver') }}
     </a>
@@ -31,6 +34,9 @@
         tables.get('setup-form-drivers');
     }
     function user_drivers_destroy_modal_callback() {
+        tables.get('setup-form-drivers');
+    }
+    function user_drivers_import_modal_callback() {
         tables.get('setup-form-drivers');
     }
 </script>

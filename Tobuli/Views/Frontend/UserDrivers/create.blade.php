@@ -12,6 +12,38 @@
             {!!Form::label('name', trans('validation.attributes.name').'*:')!!}
             {!!Form::text('name', null, ['class' => 'form-control'])!!}
         </div>
+        @if ((isAdmin() || isManager()) && isset($companies))
+            <div class="form-group">
+                {!! Form::label('company_id', trans('validation.attributes.company_id') . ':') !!}
+                {!! Form::select('company_id', $companies ?? [], null, [
+                    'class' => 'form-control',
+                    'data-live-search' => 'true',
+                    'data-branch-filter' => 'true'
+                ]) !!}
+            </div>
+        @endif
+        @if ((isAdmin() || isManager()) && isset($branches))
+            <div class="form-group">
+                {!! Form::label('branch_id', trans('validation.attributes.branch_id') . ':') !!}
+                {!! Form::select('branch_id', $branches ?? [], null, [
+                    'class' => 'form-control',
+                    'id' => 'branch_id',
+                    'data-live-search' => 'true',
+                ]) !!}
+            </div>
+        @endif
+        <div class="form-group">
+            {!!Form::label('employee_number', trans('validation.attributes.employee_number').':')!!}
+            {!!Form::text('employee_number', null, ['class' => 'form-control'])!!}
+        </div>
+        <div class="form-group">
+            {!!Form::label('start_shift', trans('validation.attributes.start_shift').':')!!}
+            {!!Form::time('start_shift', null, ['class' => 'form-control'])!!}
+        </div>
+        <div class="form-group">
+            {!!Form::label('end_shift', trans('validation.attributes.end_shift').':')!!}
+            {!!Form::time('end_shift', null, ['class' => 'form-control'])!!}
+        </div>
         <div class="form-group">
             {!!Form::label('devices', trans('front.devices').':')!!}
             {!! Form::select('devices[]', [], null, [
@@ -55,3 +87,67 @@
         </div>
     {!!Form::close()!!}
 @stop
+
+@if ((isAdmin() || isManager()) && isset($branchesByCompany))
+@section('javascript')
+<script>
+    (function() {
+        // Store branches grouped by company
+        var branchesByCompany = @json($branchesByCompany ?? []);
+        
+        $(document).on('change', 'select[name="company_id"][data-branch-filter]', function() {
+            var $company = $(this);
+            var companyId = $company.val();
+            var $branch = $('#branch_id');
+            
+            if (!$branch.length) {
+                return;
+            }
+            
+            // Clear and disable branch select if no company selected
+            if (!companyId || companyId === '' || companyId === '0') {
+                $branch.html('<option value=""></option>');
+                $branch.prop('disabled', true);
+                if ($branch.hasClass('selectpicker')) {
+                    $branch.selectpicker('refresh');
+                }
+                return;
+            }
+            
+            // Save current selected branch value (to preserve if it belongs to new company)
+            var currentBranchId = $branch.val();
+            
+            // Get branches for selected company
+            var branches = branchesByCompany[companyId] || {};
+            
+            // Check if current branch belongs to the new company
+            var preserveBranch = currentBranchId && branches.hasOwnProperty(currentBranchId);
+            
+            // Build options HTML
+            var html = '<option value=""></option>';
+            $.each(branches, function(branchId, branchName) {
+                var selected = (preserveBranch && branchId == currentBranchId) ? 'selected' : '';
+                html += '<option value="' + branchId + '" ' + selected + '>' + $('<div>').text(branchName).html() + '</option>';
+            });
+            
+            // Update branch select
+            $branch.html(html);
+            $branch.prop('disabled', false);
+            
+            // Refresh selectpicker if it exists
+            if ($branch.hasClass('selectpicker')) {
+                $branch.selectpicker('refresh');
+            }
+        });
+        
+        // Initialize on page load if company is already selected
+        $(document).ready(function() {
+            var $company = $('select[name="company_id"][data-branch-filter]');
+            if ($company.length && $company.val()) {
+                $company.trigger('change');
+            }
+        });
+    })();
+</script>
+@stop
+@endif

@@ -5,6 +5,8 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Tobuli\Entities\UserDriver;
+use Tobuli\Entities\Company;
+use Tobuli\Entities\Branch;
 use Tobuli\Services\EntityLoader\UserDevicesGroupLoader;
 
 class UserDriverModalHelper extends ModalHelper
@@ -14,7 +16,7 @@ class UserDriverModalHelper extends ModalHelper
         $this->checkException('drivers', 'view');
 
         $drivers = UserDriver::userAccessible($this->user)
-            ->with('device')
+            ->with(['device', 'company', 'branch', 'devices.groups'])
             ->search(request()->input('search'))
             ->toPaginator(
                 request()->input('limit', 10),
@@ -39,6 +41,41 @@ class UserDriverModalHelper extends ModalHelper
         if ($this->api) {
             $data['devices'] = $this->user->devices;
         }
+
+        // Load companies and branches for admin/manager users
+        $companies = [];
+        $branches = [];
+        $branchesByCompany = [];
+        
+        if (isAdmin() || isManager()) {
+            $companies = Company::userAccessible($this->user)
+                ->orderBy('name', 'asc')
+                ->pluck('name', 'id')
+                ->prepend(trans('front.none'), '')
+                ->all();
+            
+            // Load all branches grouped by company_id
+            $allBranches = Branch::userAccessible($this->user)
+                ->orderBy('name', 'asc')
+                ->get();
+            
+            $branchesByCompany = [];
+            foreach ($allBranches as $branch) {
+                $companyId = $branch->company_id;
+                if (!isset($branchesByCompany[$companyId])) {
+                    $branchesByCompany[$companyId] = [];
+                }
+                $branchesByCompany[$companyId][$branch->id] = $branch->name;
+            }
+            
+            $branches = $allBranches->pluck('name', 'id')
+                ->prepend(trans('front.none'), '')
+                ->all();
+        }
+
+        $data['companies'] = $companies;
+        $data['branches'] = $branches;
+        $data['branchesByCompany'] = $branchesByCompany;
 
         return $data;
     }
@@ -79,6 +116,50 @@ class UserDriverModalHelper extends ModalHelper
         if ($this->api) {
             $data['devices'] = $this->user->devices;
         }
+
+        // Load companies and branches for admin/manager users
+        $companies = [];
+        $branches = [];
+        $branchesByCompany = [];
+        
+        if (isAdmin() || isManager()) {
+            $companies = Company::userAccessible($this->user)
+                ->orderBy('name', 'asc')
+                ->pluck('name', 'id')
+                ->prepend(trans('front.none'), '')
+                ->all();
+            
+            // Load all branches grouped by company_id
+            $allBranches = Branch::userAccessible($this->user)
+                ->orderBy('name', 'asc')
+                ->get();
+            
+            $branchesByCompany = [];
+            foreach ($allBranches as $branch) {
+                $companyId = $branch->company_id;
+                if (!isset($branchesByCompany[$companyId])) {
+                    $branchesByCompany[$companyId] = [];
+                }
+                $branchesByCompany[$companyId][$branch->id] = $branch->name;
+            }
+            
+            // Load branches for the selected company (for initial display)
+            if ($item->company_id) {
+                $branches = Branch::where('company_id', $item->company_id)
+                    ->orderBy('name', 'asc')
+                    ->pluck('name', 'id')
+                    ->prepend(trans('front.none'), '')
+                    ->all();
+            } else {
+                $branches = $allBranches->pluck('name', 'id')
+                    ->prepend(trans('front.none'), '')
+                    ->all();
+            }
+        }
+
+        $data['companies'] = $companies;
+        $data['branches'] = $branches;
+        $data['branchesByCompany'] = $branchesByCompany;
 
         return $data;
     }

@@ -16,7 +16,12 @@ class UserDriver extends AbstractEntity {
         'rfid',
         'phone',
         'email',
-        'description'
+        'description',
+        'company_id',
+        'branch_id',
+        'employee_number',
+        'start_shift',
+        'end_shift'
     );
 
     protected $searchable = [
@@ -24,6 +29,7 @@ class UserDriver extends AbstractEntity {
         'rfid',
         'phone',
         'email',
+        'employee_number',
     ];
 
     public function user() {
@@ -36,6 +42,14 @@ class UserDriver extends AbstractEntity {
 
     public function devices() {
         return $this->belongsToMany('Tobuli\Entities\Device', 'user_driver_devices', 'driver_id', 'device_id');
+    }
+
+    public function company() {
+        return $this->belongsTo('Tobuli\Entities\Company', 'company_id', 'id');
+    }
+
+    public function branch() {
+        return $this->belongsTo('Tobuli\Entities\Branch', 'branch_id', 'id');
     }
 
     public function getNameWithRfidAttribute()
