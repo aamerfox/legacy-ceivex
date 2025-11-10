@@ -13,6 +13,7 @@ use Tobuli\History\Actions\DriveStop;
 use Tobuli\History\Actions\Duration;
 use Tobuli\History\Actions\EngineHours;
 use Tobuli\History\Actions\Fuel;
+use Tobuli\History\Actions\GroupDriveStop;
 use Tobuli\History\Actions\Odometer;
 use Tobuli\History\Actions\OverspeedStatic;
 use Tobuli\History\Actions\Speed;
@@ -49,6 +50,7 @@ class TripSummaryReport extends DeviceHistoryReport
             Drivers::class,
             OverspeedStatic::class,
             Odometer::class,
+            GroupDriveStop::class, // Required to create drive/stop groups
         ];
     }
 
@@ -76,8 +78,11 @@ class TripSummaryReport extends DeviceHistoryReport
         // Count drive groups (trips) and build trip rows
         $tripCount = 0;
         $cumulativeDistance = 0;
+        $tripRows = []; // Initialize trips array
 
         foreach ($groups as $group) {
+            // Check if this is a drive group (trip)
+            // Groups can be: 'drive', 'stop', etc.
             if ($group->getKey() === 'drive') {
                 $tripCount++;
 
@@ -99,6 +104,9 @@ class TripSummaryReport extends DeviceHistoryReport
                 $startLocation = $startPos ? $this->getLocation($startPos) : '-';
                 $endLocation = $endPos ? $this->getLocation($endPos) : '-';
                 
+                // Get status color for this trip
+                $statusColor = $this->getTripStatusColor($group, $device);
+                
                 $tripRow = [
                     'start_time'             => (string)($startPos ? Formatter::dtime()->human($startPos->time) : '-'),
                     'start_location'         => (string)(is_string($startLocation) ? $startLocation : '-'),
@@ -114,9 +122,13 @@ class TripSummaryReport extends DeviceHistoryReport
                     'running_vs_stop'        => $this->calculateRunningVsStop($group), // Keep as array
                     'running'                => (string)($group->stats()->has('drive_duration') ? $group->stats()->human('drive_duration') : '00:00:00'),
                     'idle'                   => (string)($group->stats()->has('engine_idle') ? $group->stats()->human('engine_idle') : '00:00:00'),
+                    'idle_color'             => (string)$this->getColumnStatusColor('idle', $group->stats()->has('engine_idle') ? $group->stats()->human('engine_idle') : '00:00:00', $group, $device),
                     'work'                   => (string)($group->stats()->has('engine_work') ? $group->stats()->human('engine_work') : '00:00:00'),
                     'inactive'               => (string)($this->calculateInactiveForGroup($group) ?? '00:00:00'),
+                    'inactive_color'        => (string)$this->getColumnStatusColor('inactive', $this->calculateInactiveForGroup($group) ?? '00:00:00', $group, $device),
                     'stop'                   => (string)($group->stats()->has('stop_duration') ? $group->stats()->human('stop_duration') : '00:00:00'),
+                    'stop_color'            => (string)$this->getColumnStatusColor('stop', $group->stats()->has('stop_duration') ? $group->stats()->human('stop_duration') : '00:00:00', $group, $device),
+                    'running_color'         => (string)$this->getColumnStatusColor('running', $group->stats()->has('drive_duration') ? $group->stats()->human('drive_duration') : '00:00:00', $group, $device),
                     'speed_avg'              => (int)($group->stats()->has('speed_avg') ? round($group->stats()->get('speed_avg')->get()) : 0),
                     'speed_max'              => (int)($group->stats()->has('speed_max') ? round($group->stats()->get('speed_max')->get()) : 0),
                     'cost_based_on_distance' => 'NA',
@@ -124,11 +136,21 @@ class TripSummaryReport extends DeviceHistoryReport
                     'over_speed'             => (int)($group->stats()->has('overspeed_count') ? $group->stats()->get('overspeed_count')->get() : 0),
                     'alerts'                 => (int)($this->getAlertsCountForTrip($device, $startPos, $endPos) ?? 0),
                     'show_path'              => (string)($this->getPlaybackUrl($device) ?? ''),
+                    'status_color'           => (string)$statusColor, // Status color for this trip
                 ];
                 
                 $tripRows[] = $tripRow;
             }
         }
+        
+        // Debug: Log trips count (remove in production)
+        // \Log::info('TripSummaryReport trips:', [
+        //     'device_id' => $device->id,
+        //     'device_name' => $device->name,
+        //     'total_groups' => count($groups),
+        //     'drive_groups' => $tripCount,
+        //     'trips_array_count' => count($tripRows)
+        // ]);
 
         // Calculate working days
         $workingDays = $this->calculateWorkingDays($root);
@@ -146,8 +168,30 @@ class TripSummaryReport extends DeviceHistoryReport
         // Get alerts count
         $alertsCount = $this->getAlertsCount($device);
 
+        // Get company and branch names
+        $companyName = '';
+        $branchName = '';
+        
+        try {
+            if ($device->company_id && $device->company) {
+                $companyName = $device->company->name ?? '';
+            }
+        } catch (\Exception $e) {
+            $companyName = '';
+        }
+        
+        try {
+            if ($device->branch_id && $device->branch) {
+                $branchName = $device->branch->name ?? '';
+            }
+        } catch (\Exception $e) {
+            $branchName = '';
+        }
+        
         // Build device row data - ensure all values are strings (except arrays)
         $row = [
+            'company'                    => (string)($companyName ?: ''),
+            'branch'                     => (string)($branchName ?: ''),
             'department'                 => (string)($this->getDepartment($device) ?? '-'),
             'object'                     => (string)($this->getObjectInfo($device) ?? '-'),
             'vehicle_brand'              => (string)($device->vehicle_brand ?? '-'),
@@ -565,6 +609,145 @@ class TripSummaryReport extends DeviceHistoryReport
     }
 
     /**
+     * Get status color for a trip based on group stats
+     * Status colors:
+     * - Moving (Green): When device is moving (has drive_duration)
+     * - Idle (Yellow): When engine is on but not moving (has engine_idle)
+     * - Stop (Red): When device is stopped (has stop_duration)
+     * - Inactive (Blue): When device is inactive (no activity)
+     * - Never Connected (Gray): When device never connected
+     */
+    protected function getTripStatusColor($group, $device)
+    {
+        // Get device icon colors or default from config
+        $iconColors = $device->icon_colors ?? [];
+        $defaultColors = settings('device.status_colors.colors', [
+            'moving' => 'green',
+            'stopped' => 'yellow',
+            'offline' => 'red',
+            'engine' => 'yellow',
+        ]);
+
+        // Determine status based on group stats
+        $hasDriveDuration = $group->stats()->has('drive_duration') && $group->stats()->get('drive_duration')->get() > 0;
+        $hasEngineIdle = $group->stats()->has('engine_idle') && $group->stats()->get('engine_idle')->get() > 0;
+        $hasStopDuration = $group->stats()->has('stop_duration') && $group->stats()->get('stop_duration')->get() > 0;
+        $hasEngineWork = $group->stats()->has('engine_work') && $group->stats()->get('engine_work')->get() > 0;
+
+        // Status priority: Moving > Idle > Stop > Inactive
+        if ($hasDriveDuration) {
+            // Moving (Green)
+            $color = $iconColors['moving'] ?? $defaultColors['moving'] ?? 'green';
+            return $this->normalizeColor($color, '#00FF00');
+        } elseif ($hasEngineIdle || $hasEngineWork) {
+            // Idle (Yellow) - Engine on but not moving
+            $color = $iconColors['engine'] ?? $defaultColors['engine'] ?? 'yellow';
+            return $this->normalizeColor($color, '#FFFF00');
+        } elseif ($hasStopDuration) {
+            // Stop (Red)
+            $color = $iconColors['stopped'] ?? $defaultColors['stopped'] ?? 'yellow';
+            return $this->normalizeColor($color, '#FF0000');
+        } else {
+            // Inactive (Blue) or Never Connected (Gray)
+            // Check if device is offline
+            if (!$device->active) {
+                $color = $iconColors['offline'] ?? $defaultColors['offline'] ?? 'red';
+                return $this->normalizeColor($color, '#808080');
+            }
+            // Default to inactive (blue)
+            return '#0000FF'; // Blue for inactive
+        }
+    }
+    
+    /**
+     * Get status color for a column based on value
+     */
+    protected function getColumnStatusColor($columnName, $value, $group, $device)
+    {
+        $iconColors = $device->icon_colors ?? [];
+        $defaultColors = settings('device.status_colors.colors', [
+            'moving' => 'green',
+            'stopped' => 'yellow',
+            'offline' => 'red',
+            'engine' => 'yellow',
+        ]);
+        
+        // Convert value to seconds for comparison
+        $valueSeconds = 0;
+        if (is_string($value) && preg_match('/(\d+):(\d+):(\d+)/', $value, $matches)) {
+            $valueSeconds = (int)$matches[1] * 3600 + (int)$matches[2] * 60 + (int)$matches[3];
+        }
+        
+        switch ($columnName) {
+            case 'idle':
+                // Idle (Yellow) - if has idle time
+                if ($valueSeconds > 0) {
+                    $color = $iconColors['engine'] ?? $defaultColors['engine'] ?? 'yellow';
+                    return $this->normalizeColor($color, '#FFFF00');
+                }
+                break;
+            case 'stop':
+                // Stop (Red) - if has stop time
+                if ($valueSeconds > 0) {
+                    $color = $iconColors['stopped'] ?? $defaultColors['stopped'] ?? 'yellow';
+                    return $this->normalizeColor($color, '#FF0000');
+                }
+                break;
+            case 'running':
+                // Moving (Green) - if has running time
+                if ($valueSeconds > 0) {
+                    $color = $iconColors['moving'] ?? $defaultColors['moving'] ?? 'green';
+                    return $this->normalizeColor($color, '#00FF00');
+                }
+                break;
+            case 'inactive':
+                // Inactive (Blue) - if has inactive time
+                if ($valueSeconds > 0) {
+                    return '#0000FF'; // Blue
+                }
+                break;
+        }
+        
+        return 'transparent'; // No color if no value
+    }
+    
+    /**
+     * Normalize color to hex format
+     */
+    protected function normalizeColor($color, $default = '#000000')
+    {
+        if (empty($color)) {
+            return $default;
+        }
+        
+        // If already hex format
+        if (strpos($color, '#') === 0) {
+            return $color;
+        }
+        
+        // Convert color name to hex
+        $colorMap = [
+            'green' => '#00FF00',
+            'yellow' => '#FFFF00',
+            'red' => '#FF0000',
+            'blue' => '#0000FF',
+            'gray' => '#808080',
+            'grey' => '#808080',
+        ];
+        
+        if (isset($colorMap[strtolower($color)])) {
+            return $colorMap[strtolower($color)];
+        }
+        
+        // Try to convert if it's a hex number without #
+        if (ctype_xdigit($color)) {
+            return '#' . $color;
+        }
+        
+        return $default;
+    }
+
+    /**
      * Override generateDevice to set current device
      * 
      * DATA SOURCE EXPLANATION:
@@ -622,6 +805,18 @@ class TripSummaryReport extends DeviceHistoryReport
         if ($this->isEmptyResult($data))
             return null;
 
+        // Aggregate stats across all devices for totals row
+        $this->group->applyArray($data['root']->stats()->only([
+            'distance',
+            'drive_duration',
+            'stop_duration',
+            'engine_idle',
+            'engine_work',
+            'speed_avg',
+            'speed_max',
+            'overspeed_count',
+        ]));
+
         // Get table data with device context
         $tableData = $this->getTable($data);
 
@@ -630,6 +825,48 @@ class TripSummaryReport extends DeviceHistoryReport
             'table'  => $tableData,
             'totals' => $this->getTotals($data['root'])
         ];
+    }
+
+    /**
+     * Override generate to load company and branch relationships
+     */
+    protected function generate()
+    {
+        $this->group = new Group('report');
+
+        // Load devices with company and branch relationships for better performance
+        $this->getDevicesQuery()
+            ->with(['company', 'branch'])
+            ->chunk(1000, function ($devices) {
+                foreach ($devices as $device) {
+                    $data = $this->generateDevice($device);
+
+                    if ($this->getSkipBlankResults() && empty($data))
+                        continue;
+
+                    $this->items[] = $data ? $data : [
+                        'meta' => $this->getDeviceMeta($device),
+                        'error' => trans('front.nothing_found_request')
+                    ];
+                }
+            });
+
+        $this->totals = $this->getDataFromGroup($this->group, $this->group->stats()->keys());
+    }
+
+    /**
+     * After generating all devices, create totals row from aggregated stats
+     */
+    protected function afterGenerate()
+    {
+        // Calculate totals from aggregated group stats
+        if (count($this->items) > 0) {
+            // Get aggregated totals from $this->group
+            $aggregatedTotals = $this->getTotals($this->group);
+            
+            // Store totals for use in view
+            $this->totals = $aggregatedTotals;
+        }
     }
 }
 
