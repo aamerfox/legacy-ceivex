@@ -18,9 +18,9 @@
                             <th style="min-width: 120px;"><?php echo e(trans('validation.attributes.vehicle_brand'), false); ?></th>
                             <th style="min-width: 120px;"><?php echo e(trans('validation.attributes.vehicle_model'), false); ?></th>
                             <th style="min-width: 120px;"><?php echo e(trans('front.total_distance'), false); ?></th>
-                            <?php for($day = 1; $day <= $item['table']['days_in_month']; $day++): ?>
-                                <th class="text-center" style="min-width: 80px;"><?php echo e(trans('front.day'), false); ?> <?php echo e($day, false); ?></th>
-                            <?php endfor; ?>
+                            <?php $__currentLoopData = $item['table']['date_range']; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $dateKey => $dateInfo): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                                <th class="text-center" style="min-width: 80px;"><?php echo e(\Carbon\Carbon::parse($dateKey)->format('d/m'), false); ?></th>
+                            <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
                         </tr>
                         </thead>
 
@@ -34,9 +34,9 @@
                                 <td><?php echo e($row['brand'], false); ?></td>
                                 <td><?php echo e($row['model'], false); ?></td>
                                 <td class="text-right"><?php echo e(Formatter::distance()->human($row['total_distance']), false); ?></td>
-                                <?php for($day = 1; $day <= $item['table']['days_in_month']; $day++): ?>
-                                    <td class="text-right"><?php echo e(Formatter::distance()->human($row['day_' . $day] ?? 0), false); ?></td>
-                                <?php endfor; ?>
+                                <?php $__currentLoopData = $item['table']['date_range']; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $dateKey => $dateInfo): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                                    <td class="text-right"><?php echo e(Formatter::distance()->human($row['date_' . $dateKey] ?? 0), false); ?></td>
+                                <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
                             </tr>
                         <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
                         </tbody>
@@ -46,9 +46,9 @@
                         <tr class="info">
                             <td colspan="6"><strong><?php echo e(trans('front.totals'), false); ?></strong></td>
                             <td class="text-right"><strong><?php echo e(Formatter::distance()->human($item['table']['totals']['total_distance']), false); ?></strong></td>
-                            <?php for($day = 1; $day <= $item['table']['days_in_month']; $day++): ?>
-                                <td class="text-right"><strong><?php echo e(Formatter::distance()->human($item['table']['totals']['daily_totals'][$day] ?? 0), false); ?></strong></td>
-                            <?php endfor; ?>
+                            <?php $__currentLoopData = $item['table']['date_range']; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $dateKey => $dateInfo): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                                <td class="text-right"><strong><?php echo e(Formatter::distance()->human($item['table']['totals']['daily_totals'][$dateKey] ?? 0), false); ?></strong></td>
+                            <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
                         </tr>
                         </tfoot>
                         <?php endif; ?>
