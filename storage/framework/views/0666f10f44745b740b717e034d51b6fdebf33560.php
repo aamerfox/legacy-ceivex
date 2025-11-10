@@ -609,9 +609,8 @@
         <?php echo Form::close(); ?>
 
         <?php $__env->startSection('buttons'); ?>
-        <button type="button" class="update_shidden" style=""></button>
         <?php if( Auth::User()->perm('reports', 'edit') ): ?>
-            <div style="display: flex; justify-content: start;">
+            <div style="display: flex; justify-content: start; position: fixed; bottom: 0; left: 0; right: 0; padding: 10px;">
                 <button type="button" class="btn btn-action generate" data-action="<?php echo route('reports.update'); ?>"><?php echo trans('front.generate'); ?></button>
                 <button type="button" class="btn btn-primary show-report" data-action="<?php echo route('reports.show_data'); ?>" style="display: inline-block !important;">
                     <i class="fa fa-file-text-o"></i> Show
@@ -636,7 +635,7 @@
         </div><!-- End report-sidebar -->
 
         <!-- Main Content Area (80% - Report Display) -->
-        <div class="report-main-content">
+        <div class="report-main-content" style="height: calc(100vh - 100px);">
             <!-- Report Display Container -->
             <div id="report-display-container">
                 <!-- Loading State -->
