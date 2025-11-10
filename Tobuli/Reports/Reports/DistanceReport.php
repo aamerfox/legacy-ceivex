@@ -10,12 +10,13 @@ use Tobuli\History\Actions\GroupStop;
 use Tobuli\Reports\DeviceHistoryReport;
 use Tobuli\Entities\UserDriver;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Log;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 class DistanceReport extends DeviceHistoryReport
 {
-    const TYPE_ID = 101;
+    const TYPE_ID = 102;
 
     public function typeID()
     {
@@ -46,15 +47,85 @@ class DistanceReport extends DeviceHistoryReport
                 'error' => $error
             ];
 
-        // Get positions directly from database
-        $positions = DB::connection('traccar_mysql')
-            ->table('positions_' . $device->traccar_device_id)
-            ->whereBetween('time', [$this->getDateFrom(), $this->getDateTo()])
-            ->where('valid', '>', 0)
-            ->orderBy('time')
-            ->get();
+        // Check if positions table exists before querying
+        if (!$device->traccar_device_id) {
+            Log::warning('DistanceReport: Device ' . $device->id . ' has no traccar_device_id');
+            return [
+                'meta' => $this->getDeviceMeta($device),
+                'error' => trans('front.no_data')
+            ];
+        }
+        
+        $tableName = 'positions_' . $device->traccar_device_id;
+        $connection = 'traccar_mysql';
+        
+        // Try to get the correct connection from device if available
+        try {
+            if ($device->traccar && method_exists($device->traccar, 'getDatabaseName')) {
+                $dbName = $device->traccar->getDatabaseName();
+                if ($dbName) {
+                    $connection = $dbName;
+                }
+            }
+        } catch (\Exception $e) {
+            Log::warning('DistanceReport: Could not get database connection for device ' . $device->id . ', using default: ' . $e->getMessage());
+        }
+        
+        // Check if table exists
+        if (!Schema::connection($connection)->hasTable($tableName)) {
+            Log::warning('DistanceReport: Table ' . $tableName . ' does not exist for device ' . $device->id);
             
-        Log::info('DistanceReport: Device ' . $device->id . ' - Found ' . $positions->count() . ' positions between ' . $this->getDateFrom() . ' and ' . $this->getDateTo());
+            // Return empty result with device info
+            $driverData = $this->getDriverData($device);
+            $companyName = $this->getCompanyName($device);
+            $branchName = $this->getBranchName($device);
+            $groupName = $this->getGroupName($device);
+            
+            $row = [
+                'row_number' => 1,
+                'company' => $companyName,
+                'branch' => $branchName,
+                'group' => $groupName,
+                'plate_number' => $device->plate_number ?: '-',
+                'start_at' => $this->getDateFrom(),
+                'end_at' => $this->getDateTo(),
+                'distance' => 0,
+                'driver' => $driverData['name'],
+                'phone' => $driverData['phone'],
+                'description' => $driverData['description'],
+            ];
+            
+            return [
+                'meta' => $this->getDeviceMeta($device),
+                'table' => [
+                    'rows' => [$row],
+                    'totals' => [],
+                ],
+                'totals' => [],
+                'root' => new \Tobuli\History\Group('root')
+            ];
+        }
+
+        // Get positions directly from database
+        try {
+            $positions = DB::connection($connection)
+                ->table($tableName)
+                ->whereBetween('time', [$this->getDateFrom(), $this->getDateTo()])
+                ->where('valid', '>', 0)
+                ->orderBy('time')
+                ->get();
+                
+            Log::info('DistanceReport: Device ' . $device->id . ' - Found ' . $positions->count() . ' positions between ' . $this->getDateFrom() . ' and ' . $this->getDateTo());
+        } catch (\Exception $e) {
+            // Handle case where table doesn't exist (caught by exception)
+            if (str_contains($e->getMessage(), '1146') || str_contains($e->getMessage(), "doesn't exist")) {
+                Log::warning('DistanceReport: Table ' . $tableName . ' does not exist for device ' . $device->id . ' (exception caught)');
+                $positions = collect([]);
+            } else {
+                // Re-throw if it's a different error
+                throw $e;
+            }
+        }
 
         // Calculate total distance
         $totalDistance = 0;
@@ -117,7 +188,7 @@ class DistanceReport extends DeviceHistoryReport
     {
         // Eager load relationships to avoid N+1 queries
         $this->getDevicesQuery()
-            ->with(['company', 'branch', 'users.deviceGroups'])
+            ->with(['company', 'branch', 'users.deviceGroups', 'traccar'])
             ->chunk(1000, function ($devices) {
                 foreach ($devices as $device) {
                     $data = $this->generateDevice($device);
