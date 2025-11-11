@@ -198,4 +198,61 @@ class ReportsController extends Controller
 
         return response()->json($userDevicesLoader->get());
     }
+
+    /**
+     * Get trips details for a specific device (AJAX endpoint)
+     */
+    public function getDeviceTrips(ReportManager $reportManager)
+    {
+        try {
+            $deviceId = request()->get('device_id');
+            $dateFrom = request()->get('date_from');
+            $dateTo = request()->get('date_to');
+            $reportId = request()->get('report_id');
+
+            if (!$deviceId) {
+                return response()->json([
+                    'status' => 0,
+                    'message' => 'Device ID is required',
+                    'trips' => []
+                ], 400);
+            }
+
+            // Get report instance
+            $report = $reportManager
+                ->setUser($this->user)
+                ->getType(101); // Trip Summary Report type ID
+
+            // Get date range from request or saved report
+            if ($reportId && $savedReport = Report::find($reportId)) {
+                // Use saved report date range
+                $dateFrom = $savedReport->date_from;
+                $dateTo = $savedReport->date_to;
+            } elseif (!$dateFrom || !$dateTo) {
+                // If not provided, try to get from report's current date range
+                $dateFrom = $report->getDateFrom();
+                $dateTo = $report->getDateTo();
+            }
+
+            // Get trips for device (dates will be normalized inside getDeviceTrips)
+            $result = $report->getDeviceTrips($deviceId, $dateFrom, $dateTo);
+
+            return response()->json($result);
+        } catch (\Exception $e) {
+            \Log::error('Get device trips error: ' . $e->getMessage(), [
+                'trace' => $e->getTraceAsString(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'device_id' => $deviceId ?? null,
+                'date_from' => $dateFrom ?? null,
+                'date_to' => $dateTo ?? null,
+            ]);
+
+            return response()->json([
+                'status' => 0,
+                'message' => $e->getMessage(),
+                'trips' => []
+            ], 500);
+        }
+    }
 }

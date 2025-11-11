@@ -16,6 +16,21 @@ abstract class DeviceReport extends Report
 
     public function getDevicesQuery()
     {
+        // Initialize query if not set
+        if (is_null($this->devicesQuery)) {
+            // Ensure user is set
+            if (is_null($this->user)) {
+                throw new \RuntimeException('User must be set before calling getDevicesQuery()');
+            }
+            
+            // Use user's accessible devices if available, otherwise use devices()
+            if (method_exists($this->user, 'accessibleDevices')) {
+                $this->devicesQuery = $this->user->accessibleDevices();
+            } else {
+                $this->devicesQuery = $this->user->devices();
+            }
+        }
+
         $query = $this->devicesQuery;
 
         if (!$query->isJoined("user_device_pivot")) {
