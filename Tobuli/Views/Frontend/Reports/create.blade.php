@@ -1123,6 +1123,20 @@
                     if (response.status === 1 && response.html) {
                         // Display the rendered HTML
                         showReportContent(response.html);
+                        
+                        // Automatically collapse the sidebar when report is shown
+                        var $sidebar = $('#reports_create .report-sidebar');
+                        var $toggleBtn = $('#reports_create .sidebar-toggle');
+                        var $icon = $toggleBtn.find('i');
+                        var $modal = $('#reports_create');
+                        
+                        // Collapse sidebar if not already collapsed
+                        if (!$sidebar.hasClass('collapsed')) {
+                            $sidebar.addClass('collapsed');
+                            $icon.removeClass('fa-chevron-left').addClass('fa-chevron-right');
+                            $modal.find('.modal-footer').hide();
+                            $modal.find('.report-buttons-section').hide();
+                        }
                     } else {
                         showReportErrorState(response.message || 'Failed to load report data');
                     }

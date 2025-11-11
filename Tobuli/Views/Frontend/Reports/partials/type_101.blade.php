@@ -122,11 +122,11 @@
                         
                         /* Links in trip rows */
                         .ts-subtable tbody tr a {
-                            color: #28a745;
+                            color: #000;
                         }
                         
                         .ts-subtable tbody tr:hover a {
-                            color: #218838;
+                            color: #000;
                         }
                         
                         .total-summary-row { background-color: #e8f4f8 !important; font-weight: bold; }
