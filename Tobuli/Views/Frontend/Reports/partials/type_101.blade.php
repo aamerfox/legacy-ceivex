@@ -37,10 +37,98 @@
                         .ts-prog .stop { background:#db3236; }  /* red   */
                         .ts-meta { font-size:12px; color:#666; }
                         .ts-subtable { background:#fafafa; }
-                        .device-summary-row { cursor: pointer; transition: background-color 0.2s; }
-                        .device-summary-row:hover { background-color: #ffe4b3 !important; }
-                        .device-summary-row.expanded { background-color: #ffa500 !important; font-weight: bold; }
+                        
+                        /* Device row styling */
+                        .device-summary-row { 
+                            cursor: pointer; 
+                            transition: all 0.2s ease;
+                            color: #333;
+                        }
+                        
+                        /* Hover effect - lighter orange background */
+                        .device-summary-row:hover { 
+                            background-color: #fff3e0 !important;
+                        }
+                        
+                        /* Ensure text is visible on hover */
+                        .device-summary-row:hover td {
+                            color: #000 !important;
+                        }
+                        
+                        /* Expanded state - darker orange */
+                        .device-summary-row.expanded { 
+                            background-color: #ffa500 !important; 
+                            font-weight: bold;
+                        }
+                        
+                        .device-summary-row.expanded td {
+                            color: #000 !important;
+                        }
+                        
+                        /* Colored cells - ensure text is always black and bold for better contrast */
+                        .device-summary-row td[style*="background-color: #00FF00"],
+                        .device-summary-row td[style*="background-color: #FFFF00"],
+                        .device-summary-row td[style*="background-color: #FF0000"],
+                        .device-summary-row td[style*="background-color: #0000FF"] {
+                            color: #000 !important;
+                            font-weight: 600;
+                        }
+                        
+                        /* Blue background needs white text for better contrast */
+                        .device-summary-row td[style*="background-color: #0000FF"] {
+                            color: #fff !important;
+                            font-weight: 600;
+                        }
+                        
+                        /* Red background - ensure good contrast */
+                        .device-summary-row td[style*="background-color: #FF0000"] {
+                            color: #fff !important;
+                            font-weight: 600;
+                        }
+                        
+                        /* Links should remain visible */
+                        .device-summary-row a {
+                            color: #007bff;
+                            text-decoration: underline;
+                        }
+                        
+                        .device-summary-row:hover a {
+                            color: #0056b3;
+                        }
+                        
                         .trips-detail-row { display: none; }
+                        
+                        /* Trip detail rows styling */
+                        .ts-subtable tbody tr {
+                            transition: background-color 0.2s ease;
+                        }
+                        
+                        .ts-subtable tbody tr:hover {
+                            background-color: #f5f5f5 !important;
+                        }
+                        
+                        /* Ensure colored cells in trip rows have good contrast */
+                        .ts-subtable tbody tr td[style*="background-color: #00FF00"],
+                        .ts-subtable tbody tr td[style*="background-color: #FFFF00"] {
+                            color: #000 !important;
+                            font-weight: 600;
+                        }
+                        
+                        .ts-subtable tbody tr td[style*="background-color: #FF0000"],
+                        .ts-subtable tbody tr td[style*="background-color: #0000FF"] {
+                            color: #fff !important;
+                            font-weight: 600;
+                        }
+                        
+                        /* Links in trip rows */
+                        .ts-subtable tbody tr a {
+                            color: #28a745;
+                        }
+                        
+                        .ts-subtable tbody tr:hover a {
+                            color: #218838;
+                        }
+                        
                         .total-summary-row { background-color: #e8f4f8 !important; font-weight: bold; }
                         .loading-spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #f3f3f3; border-top: 2px solid #3498db; border-radius: 50%; animation: spin 1s linear infinite; }
                         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
@@ -145,26 +233,28 @@
                                     @php
                                         // Get status colors for columns
                                         // Convert time strings to seconds for comparison
-                                        function timeToSeconds($timeStr) {
-                                            if (empty($timeStr) || $timeStr === '-' || $timeStr === '00:00:00') {
-                                                return 0;
+                                        if (!function_exists('timeToSeconds')) {
+                                            function timeToSeconds($timeStr) {
+                                                if (empty($timeStr) || $timeStr === '-' || $timeStr === '00:00:00') {
+                                                    return 0;
+                                                }
+                                                // Parse formats like "98h 50s", "70h 9min 30s", "320h 19min 38s", "00:00:00"
+                                                $seconds = 0;
+                                                if (preg_match('/(\d+)h/', $timeStr, $matches)) {
+                                                    $seconds += (int)$matches[1] * 3600;
+                                                }
+                                                if (preg_match('/(\d+)min/', $timeStr, $matches)) {
+                                                    $seconds += (int)$matches[1] * 60;
+                                                }
+                                                if (preg_match('/(\d+)s/', $timeStr, $matches)) {
+                                                    $seconds += (int)$matches[1];
+                                                }
+                                                // Also handle HH:MM:SS format
+                                                if (preg_match('/(\d+):(\d+):(\d+)/', $timeStr, $matches)) {
+                                                    $seconds = (int)$matches[1] * 3600 + (int)$matches[2] * 60 + (int)$matches[3];
+                                                }
+                                                return $seconds;
                                             }
-                                            // Parse formats like "98h 50s", "70h 9min 30s", "320h 19min 38s", "00:00:00"
-                                            $seconds = 0;
-                                            if (preg_match('/(\d+)h/', $timeStr, $matches)) {
-                                                $seconds += (int)$matches[1] * 3600;
-                                            }
-                                            if (preg_match('/(\d+)min/', $timeStr, $matches)) {
-                                                $seconds += (int)$matches[1] * 60;
-                                            }
-                                            if (preg_match('/(\d+)s/', $timeStr, $matches)) {
-                                                $seconds += (int)$matches[1];
-                                            }
-                                            // Also handle HH:MM:SS format
-                                            if (preg_match('/(\d+):(\d+):(\d+)/', $timeStr, $matches)) {
-                                                $seconds = (int)$matches[1] * 3600 + (int)$matches[2] * 60 + (int)$matches[3];
-                                            }
-                                            return $seconds;
                                         }
                                         
                                         $runningValue = $s($row['running'] ?? null);

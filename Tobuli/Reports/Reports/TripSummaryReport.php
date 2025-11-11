@@ -5,6 +5,7 @@ namespace Tobuli\Reports\Reports;
 use Carbon\Carbon;
 use Formatter;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Tobuli\Entities\DeviceGroup;
 use Tobuli\Entities\Event;
 use Tobuli\History\Actions\Distance;
@@ -59,7 +60,22 @@ class TripSummaryReport extends DeviceHistoryReport
         $rows = [];
         $tripRows = [];
 
-        // Get all groups to count trips
+        // Validate data structure
+        if (!is_array($data) || !isset($data['groups']) || !isset($data['root'])) {
+            return [
+                'rows'   => [],
+                'totals' => [],
+            ];
+        }
+
+        // Get all groups to count trips - check if groups is iterable
+        if (!is_object($data['groups']) || !method_exists($data['groups'], 'all')) {
+            return [
+                'rows'   => [],
+                'totals' => [],
+            ];
+        }
+
         $groups = $data['groups']->all();
 
         // Get root stats
@@ -1062,6 +1078,22 @@ class TripSummaryReport extends DeviceHistoryReport
             ];
         }
 
+        // Validate data structure before accessing
+        if (!is_array($data) || !isset($data['root']) || !is_object($data['root'])) {
+            // Invalid data structure, return empty table
+            $emptyTableData = $this->getEmptyTable($device);
+            return [
+                'meta'   => $this->getDeviceMeta($device),
+                'table'  => $emptyTableData,
+                'totals' => []
+            ];
+        }
+
+        // Ensure group is initialized before aggregating stats
+        if (!isset($this->group) || !$this->group) {
+            $this->group = new Group('report');
+        }
+
         // Aggregate stats across all devices for totals row
         $this->group->applyArray($data['root']->stats()->only([
             'distance',
@@ -1096,17 +1128,46 @@ class TripSummaryReport extends DeviceHistoryReport
             ->with(['company', 'branch'])
             ->chunk(1000, function ($devices) {
                 foreach ($devices as $device) {
-                    $data = $this->generateDevice($device);
+                    try {
+                        $data = $this->generateDevice($device);
 
-                    if ($this->getSkipBlankResults() && empty($data))
-                        continue;
+                        if ($this->getSkipBlankResults() && empty($data))
+                            continue;
 
-                    $this->items[] = $data ? $data : [
-                        'meta' => $this->getDeviceMeta($device),
-                        'error' => trans('front.nothing_found_request')
-                    ];
+                        $this->items[] = $data ? $data : [
+                            'meta' => $this->getDeviceMeta($device),
+                            'error' => trans('front.nothing_found_request')
+                        ];
+                    } catch (\Exception $e) {
+                        // Log error but continue processing other devices
+                        Log::error('TripSummaryReport: Error processing device ' . $device->id . ': ' . $e->getMessage(), [
+                            'device_id' => $device->id,
+                            'device_name' => $device->name ?? 'Unknown',
+                            'exception' => $e->getMessage(),
+                            'trace' => $e->getTraceAsString()
+                        ]);
+                        
+                        // Try to get device meta, but use empty array if it fails
+                        $meta = [];
+                        try {
+                            $meta = $this->getDeviceMeta($device);
+                        } catch (\Exception $metaException) {
+                            Log::warning('TripSummaryReport: Failed to get device meta for device ' . $device->id . ': ' . $metaException->getMessage());
+                        }
+                        
+                        // Add error entry to ensure device appears in report with error message
+                        $this->items[] = [
+                            'meta' => $meta,
+                            'error' => trans('front.nothing_found_request') . ' (' . $e->getMessage() . ')'
+                        ];
+                    }
                 }
             });
+
+        // Ensure group exists before accessing stats
+        if (!isset($this->group) || !$this->group) {
+            $this->group = new Group('report');
+        }
 
         $this->totals = $this->getDataFromGroup($this->group, $this->group->stats()->keys());
     }
@@ -1118,6 +1179,11 @@ class TripSummaryReport extends DeviceHistoryReport
     {
         // Calculate totals from aggregated group stats
         if (count($this->items) > 0) {
+            // Ensure group exists before accessing
+            if (!isset($this->group) || !$this->group) {
+                $this->group = new Group('report');
+            }
+            
             // Get aggregated totals from $this->group
             $aggregatedTotals = $this->getTotals($this->group);
             
