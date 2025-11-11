@@ -82,6 +82,7 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('objects/sidebar/groups', ['as' => 'objects.sidebar.groups', 'uses' => 'DevicesSidebarController@groups']);
     Route::get('objects/sidebar/items', ['as' => 'objects.sidebar.items', 'uses' => 'DevicesSidebarController@items']);
     Route::get('objects/sidebar/filters', ['as' => 'objects.sidebar.filters', 'uses' => 'DevicesSidebarController@showFilters']);
+    Route::get('objects/sidebar/status-counts', ['as' => 'objects.sidebar.status_counts', 'uses' => 'DevicesSidebarController@statusCounts']);
     Route::get('objects/sidebar', ['as' => 'objects.sidebar', 'uses' => 'DevicesSidebarController@index']);
 
     Route::get('objects/items', ['as' => 'objects.items', 'uses' => 'ObjectsController@items']);
