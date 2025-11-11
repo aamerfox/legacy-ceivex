@@ -211,6 +211,10 @@
 </div>
 
 
+<div id="vehicle-status-counters" class="vehicle-status-counters-container">
+    <?php echo $__env->make('front::Objects.status-counters', ['statusCounts' => []], \Illuminate\Support\Arr::except(get_defined_vars(), ['__data', '__path']))->render(); ?>
+</div>
+
 
 <div class="tab-pane-body">
     <div id="ajax-items"></div>
@@ -366,6 +370,113 @@
     .select2-results__option[data-status].select2-results__option--highlighted .status-badge {
         border-color: rgba(255,255,255,0.5);
     }
+
+    /* Vehicle Status Counters Styling */
+    .vehicle-status-counters-container {
+        padding: 1rem;
+        background-color: #f9f9f9;
+        border-top: 1px solid #ddd;
+        border-bottom: 1px solid #ddd;
+        margin-bottom: 0.5rem;
+    }
+
+    .vehicle-status-counters {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 0.5rem;
+        align-items: stretch;
+        overflow-x: auto;
+    }
+
+    .status-counter-box {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        min-width: 70px;
+        width: 70px;
+        height: 80px;
+        background-color: #fff;
+        border: 2px solid #ddd;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        position: relative;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        flex-shrink: 0;
+    }
+
+    .status-counter-box:hover {
+        border-color: #999;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+        transform: translateY(-2px);
+    }
+
+    .status-counter-box .status-box-color {
+        width: 100%;
+        height: 25%;
+        border-radius: 4px 4px 0 0;
+        flex-shrink: 0;
+    }
+
+    .status-counter-box .status-box-count {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 45%;
+        color: #333;
+        font-weight: 700;
+        font-size: 20px;
+        line-height: 1;
+        padding: 4px 0;
+    }
+
+    .status-counter-box .status-box-label {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 30%;
+        color: #666;
+        font-weight: 500;
+        font-size: 10px;
+        line-height: 1.2;
+        text-align: center;
+        padding: 2px 4px;
+        word-break: break-word;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* Tooltip styling */
+    .status-counter-box[data-toggle="tooltip"] {
+        position: relative;
+    }
+
+    /* Bootstrap tooltip override if needed */
+    .tooltip-inner {
+        background-color: #333;
+        color: #fff;
+        padding: 6px 10px;
+        border-radius: 4px;
+        font-size: 12px;
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 768px) {
+        .status-counter-box {
+            min-width: 60px;
+            width: 60px;
+            height: 75px;
+        }
+
+        .status-counter-box .status-box-count {
+            font-size: 18px;
+        }
+
+        .status-counter-box .status-box-label {
+            font-size: 9px;
+        }
+    }
 </style>
 
 
@@ -453,6 +564,8 @@
 
             // The route that returns the sidebar HTML (company.blade.php)
             var SIDEBAR_URL = "<?php echo e(route('objects.sidebar'), false); ?>";
+            // The route that returns the status counts HTML
+            var STATUS_COUNTS_URL = "<?php echo e(route('objects.sidebar.status_counts'), false); ?>";
 
             // 1) Build current query params from inputs:
             function params() {
@@ -499,6 +612,25 @@
                     });
             }
 
+            // Load status counters
+            var statusCountsReq = null;
+            function loadStatusCounters() {
+                var q = params();
+
+                if (statusCountsReq && statusCountsReq.abort) { try { statusCountsReq.abort(); } catch(e) {} }
+                statusCountsReq = $.get(STATUS_COUNTS_URL, q)
+                    .done(function(html){
+                        $('#vehicle-status-counters').html(html);
+                        // Initialize tooltips after loading
+                        if ($.fn.tooltip) {
+                            $('#vehicle-status-counters [data-toggle="tooltip"]').tooltip();
+                        }
+                    })
+                    .fail(function(xhr){
+                        console.error('Status counts load failed', xhr.status);
+                    });
+            }
+
             // === CLEAR FILTER BUTTON ===
             $('#objects-filters-clear-btn').on('click', function () {
                 // reset selects and search (keep Select2 in sync)
@@ -510,42 +642,59 @@
 
                 // reload sidebar with no filters
                 loadSidebar(true);
+                loadStatusCounters();
             });
 
             // 3) Wire events:
             // When you choose a more specific filter, clear its children to avoid mismatched combinations.
             $company.on('change', function(){
                 loadSidebar();
+                loadStatusCounters();
             });
 
             $branch.on('change', function(){
                 // $group.val('').trigger('change.select2');
                 // $device.val('').trigger('change.select2');
                 loadSidebar();
+                loadStatusCounters();
             });
 
             $group.on('change', function(){
                 // $device.val('').trigger('change.select2');
                 loadSidebar();
+                loadStatusCounters();
             });
 
             $device.on('change', function(){
                 loadSidebar();
+                loadStatusCounters();
             });
 
             $status.on('change', function(){
                 loadSidebar();
+                loadStatusCounters();
             });
 
             // Debounce search typing:
             var t = null;
             $search.on('input', function(){
                 clearTimeout(t);
-                t = setTimeout(function(){ loadSidebar(); }, 300);
+                t = setTimeout(function(){ 
+                    loadSidebar(); 
+                    loadStatusCounters();
+                }, 300);
             });
 
             // 4) Initial load (once the page appears)
             loadSidebar(false);
+            loadStatusCounters();
+            
+            // Initialize tooltips for initial status counters (if already loaded)
+            setTimeout(function() {
+                if ($.fn.tooltip) {
+                    $('#vehicle-status-counters [data-toggle="tooltip"]').tooltip();
+                }
+            }, 100);
 
             // 5) Back/forward support: restore UI and reload
             window.addEventListener('popstate', function(e){
@@ -561,6 +710,7 @@
                 }
                 $search.val(s.search || '');
                 loadSidebar(false);
+                loadStatusCounters();
             });
 
             // Status color mapping - Statuses: Moving (Green), Idle (Yellow), Stop (Red), Inactive (Blue), Never Connected (Gray)

@@ -331,6 +331,61 @@
         margin-bottom: 20px;
     }
     
+    /* Full width report content when sidebar is collapsed */
+    .report-sidebar.collapsed ~ .report-main-content {
+        flex: 1 1 auto;
+        min-width: 0; /* Allow flex item to shrink below content size */
+    }
+    
+    .report-sidebar.collapsed ~ .report-main-content #report-display-container {
+        width: 100%;
+        max-width: 100%;
+    }
+    
+    .report-sidebar.collapsed ~ .report-main-content #report-content {
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+    
+    .report-sidebar.collapsed ~ .report-main-content #report-content .table-responsive {
+        width: 100%;
+        max-width: 100%;
+        margin-left: 0;
+        margin-right: 0;
+    }
+    
+    .report-sidebar.collapsed ~ .report-main-content #report-content .panel {
+        width: 100%;
+        max-width: 100%;
+        margin-left: 0;
+        margin-right: 0;
+    }
+    
+    .report-sidebar.collapsed ~ .report-main-content #report-content .panel-body {
+        width: 100%;
+        max-width: 100%;
+    }
+    
+    /* Override Bootstrap container max-width when sidebar collapsed */
+    .report-sidebar.collapsed ~ .report-main-content #report-content .container {
+        max-width: 100% !important;
+        width: 100% !important;
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+    
+    /* Remove padding from report-content when collapsed for more space */
+    .report-sidebar.collapsed ~ .report-main-content #report-content {
+        padding: 10px 0 !important;
+    }
+    
+    /* Ensure table-responsive uses full width */
+    .report-sidebar.collapsed ~ .report-main-content #report-content .table-responsive {
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+    
     /* Bootstrap Select dropdown fixes */
     #reports_create .bootstrap-select .dropdown-menu {
         z-index: 999999 !important;
@@ -1123,6 +1178,20 @@
                     if (response.status === 1 && response.html) {
                         // Display the rendered HTML
                         showReportContent(response.html);
+                        
+                        // Automatically collapse the sidebar when report is shown
+                        var $sidebar = $('#reports_create .report-sidebar');
+                        var $toggleBtn = $('#reports_create .sidebar-toggle');
+                        var $icon = $toggleBtn.find('i');
+                        var $modal = $('#reports_create');
+                        
+                        // Collapse sidebar if not already collapsed
+                        if (!$sidebar.hasClass('collapsed')) {
+                            $sidebar.addClass('collapsed');
+                            $icon.removeClass('fa-chevron-left').addClass('fa-chevron-right');
+                            $modal.find('.modal-footer').hide();
+                            $modal.find('.report-buttons-section').hide();
+                        }
                     } else {
                         showReportErrorState(response.message || 'Failed to load report data');
                     }

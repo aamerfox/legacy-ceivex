@@ -5,6 +5,7 @@ namespace Tobuli\Reports\Reports;
 use Carbon\Carbon;
 use Formatter;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Tobuli\Entities\DeviceGroup;
 use Tobuli\Entities\Event;
 use Tobuli\History\Actions\Distance;
@@ -59,7 +60,22 @@ class TripSummaryReport extends DeviceHistoryReport
         $rows = [];
         $tripRows = [];
 
-        // Get all groups to count trips
+        // Validate data structure
+        if (!is_array($data) || !isset($data['groups']) || !isset($data['root'])) {
+            return [
+                'rows'   => [],
+                'totals' => [],
+            ];
+        }
+
+        // Get all groups to count trips - check if groups is iterable
+        if (!is_object($data['groups']) || !method_exists($data['groups'], 'all')) {
+            return [
+                'rows'   => [],
+                'totals' => [],
+            ];
+        }
+
         $groups = $data['groups']->all();
 
         // Get root stats
@@ -218,7 +234,7 @@ class TripSummaryReport extends DeviceHistoryReport
             'alerts'                     => (int)($alertsCount ?? 0),
             'no_of_trip'                 => (int)($tripCount ?? 0),
             'playback'                   => (string)($this->getPlaybackUrl($device) ?? ''),
-            'trips'                      => $tripRows, // Keep as array for trip details
+            'device_id'                  => (int)($device->id ?? 0), // Store device ID for AJAX requests
         ];
 
         $rows[] = $row;
@@ -226,6 +242,208 @@ class TripSummaryReport extends DeviceHistoryReport
         return [
             'rows'   => $rows,
             'totals' => [],
+        ];
+    }
+
+    /**
+     * Get empty table data for device with no data
+     */
+    protected function getEmptyTable($device)
+    {
+        if (!$device) {
+            return [
+                'rows'   => [],
+                'totals' => [],
+            ];
+        }
+
+        // Get driver information
+        $driver = $this->getDriverInfo($device);
+
+        // Get company and branch names
+        $companyName = '';
+        $branchName = '';
+        
+        try {
+            if ($device->company_id && $device->company) {
+                $companyName = $device->company->name ?? '';
+            }
+        } catch (\Exception $e) {
+            $companyName = '';
+        }
+        
+        try {
+            if ($device->branch_id && $device->branch) {
+                $branchName = $device->branch->name ?? '';
+            }
+        } catch (\Exception $e) {
+            $branchName = '';
+        }
+
+        // Build empty row with zeros
+        $row = [
+            'company'                    => (string)($companyName ?: ''),
+            'branch'                     => (string)($branchName ?: ''),
+            'department'                 => (string)($this->getDepartment($device) ?? '-'),
+            'object'                     => (string)($this->getObjectInfo($device) ?? '-'),
+            'vehicle_brand'              => (string)($device->vehicle_brand ?? '-'),
+            'vehicle_model'              => (string)($device->vehicle_model ?? '-'),
+            'driver'                     => (string)($driver['name'] ?? 'No Dr'),
+            'imei_no'                    => (string)($device->imei ?? '-'),
+            'distance'                   => '0',
+            'running'                    => '00:00:00',
+            'idle'                       => '00:00:00',
+            'stop'                       => '00:00:00',
+            'inactive'                   => '00:00:00',
+            'work'                       => '00:00:00',
+            'working_days'               => '0',
+            'running_vs_stop'            => ['running_percent' => 0, 'stop_percent' => 0],
+            'first_ignition_on_time'     => '-',
+            'first_ignition_on_location' => '-',
+            'last_ignition_off_time'     => '-',
+            'last_ignition_off_location' => '-',
+            'speed_avg'                  => 0,
+            'speed_max'                  => 0,
+            'cost_based_on_distance'     => 'NA',
+            'cost_based_on_duration'     => 'NA',
+            'over_speed'                 => 0,
+            'alerts'                     => 0,
+            'no_of_trip'                 => 0,
+            'playback'                   => (string)($this->getPlaybackUrl($device) ?? ''),
+            'device_id'                  => (int)($device->id ?? 0),
+        ];
+
+        return [
+            'rows'   => [$row],
+            'totals' => [],
+        ];
+    }
+
+    /**
+     * Get trips details for a specific device (for AJAX requests)
+     * This method is optimized to only load trips when requested
+     */
+    public function getDeviceTrips($deviceId, $dateFrom = null, $dateTo = null)
+    {
+        // Get device
+        $device = $this->getDevicesQuery()->find($deviceId);
+        
+        if (!$device) {
+            return [
+                'status' => 0,
+                'message' => 'Device not found',
+                'trips' => []
+            ];
+        }
+
+        // Use report date range if not provided
+        if (!$dateFrom) {
+            $dateFrom = $this->getDateFrom();
+        }
+        if (!$dateTo) {
+            $dateTo = $this->getDateTo();
+        }
+
+        // Normalize dates to ensure they include time (datetime format)
+        // If only date is provided (Y-m-d), add time (00:00:00 for from, 23:59:59 for to)
+        // Uses parent class method normalizeDateTimeForQuery
+        $dateFrom = $this->normalizeDateTimeForQuery($dateFrom, true);  // true = start of day
+        $dateTo = $this->normalizeDateTimeForQuery($dateTo, false);     // false = end of day
+
+        // Store current device
+        $this->currentDevice = $device;
+        
+        // Temporarily update date range for this device query
+        $originalDateFrom = $this->date_from;
+        $originalDateTo = $this->date_to;
+        $this->date_from = $dateFrom;
+        $this->date_to = $dateTo;
+
+        // Get device history data
+        $data = $this->getDeviceHistoryData($device);
+
+        if ($this->isEmptyResult($data)) {
+            return [
+                'status' => 1,
+                'message' => 'No data found',
+                'trips' => []
+            ];
+        }
+
+        // Get all groups
+        $groups = $data['groups']->all();
+
+        // Build trip rows
+        $tripRows = [];
+        $cumulativeDistance = 0;
+
+        foreach ($groups as $group) {
+            if ($group->getKey() === 'drive') {
+                // Get trip data
+                $startPos = $group->getStartPosition();
+                $endPos   = $group->getEndPosition();
+                
+                $tripDistance = $group->stats()->has('distance') ? $group->stats()->get('distance')->get() : 0;
+                $cumulativeDistance += $tripDistance;
+                
+                // Get driver from group
+                $tripDriver = $this->getDriverFromGroup($group, $device);
+                
+                // Get odometer values
+                $startOdometer = $this->getOdometerValue($startPos);
+                $endOdometer = $this->getOdometerValue($endPos);
+                
+                // Build trip row
+                $startLocation = $startPos ? $this->getLocation($startPos) : '-';
+                $endLocation = $endPos ? $this->getLocation($endPos) : '-';
+                
+                // Get status color for this trip
+                $statusColor = $this->getTripStatusColor($group, $device);
+                
+                $tripRow = [
+                    'start_time'             => (string)($startPos ? Formatter::dtime()->human($startPos->time) : '-'),
+                    'start_location'         => (string)(is_string($startLocation) ? $startLocation : '-'),
+                    'start_odometer'         => (string)($startOdometer ?? '-'),
+                    'start_coordinate'       => (string)($startPos ? "({$startPos->latitude}, {$startPos->longitude})" : '-'),
+                    'end_time'               => (string)($endPos ? Formatter::dtime()->human($endPos->time) : '-'),
+                    'end_location'           => (string)(is_string($endLocation) ? $endLocation : '-'),
+                    'end_odometer'           => (string)($endOdometer ?? '-'),
+                    'end_coordinate'         => (string)($endPos ? "({$endPos->latitude}, {$endPos->longitude})" : '-'),
+                    'driver'                 => (string)($tripDriver ?? 'No Dr'),
+                    'distance'               => (string)($group->stats()->has('distance') ? $group->stats()->human('distance') : '0'),
+                    'total_distance'         => (string)(Formatter::distance()->human($cumulativeDistance)),
+                    'running_vs_stop'        => $this->calculateRunningVsStop($group),
+                    'running'                => (string)($group->stats()->has('drive_duration') ? $group->stats()->human('drive_duration') : '00:00:00'),
+                    'running_color'         => (string)$this->getColumnStatusColor('running', $group->stats()->has('drive_duration') ? $group->stats()->human('drive_duration') : '00:00:00', $group, $device),
+                    'idle'                   => (string)($group->stats()->has('engine_idle') ? $group->stats()->human('engine_idle') : '00:00:00'),
+                    'idle_color'             => (string)$this->getColumnStatusColor('idle', $group->stats()->has('engine_idle') ? $group->stats()->human('engine_idle') : '00:00:00', $group, $device),
+                    'work'                   => (string)($group->stats()->has('engine_work') ? $group->stats()->human('engine_work') : '00:00:00'),
+                    'inactive'               => (string)($this->calculateInactiveForGroup($group) ?? '00:00:00'),
+                    'inactive_color'        => (string)$this->getColumnStatusColor('inactive', $this->calculateInactiveForGroup($group) ?? '00:00:00', $group, $device),
+                    'stop'                   => (string)($group->stats()->has('stop_duration') ? $group->stats()->human('stop_duration') : '00:00:00'),
+                    'stop_color'            => (string)$this->getColumnStatusColor('stop', $group->stats()->has('stop_duration') ? $group->stats()->human('stop_duration') : '00:00:00', $group, $device),
+                    'speed_avg'              => (int)($group->stats()->has('speed_avg') ? round($group->stats()->get('speed_avg')->get()) : 0),
+                    'speed_max'              => (int)($group->stats()->has('speed_max') ? round($group->stats()->get('speed_max')->get()) : 0),
+                    'cost_based_on_distance' => 'NA',
+                    'cost_based_on_duration' => 'NA',
+                    'over_speed'             => (int)($group->stats()->has('overspeed_count') ? $group->stats()->get('overspeed_count')->get() : 0),
+                    'alerts'                 => (int)($this->getAlertsCountForTrip($device, $startPos, $endPos) ?? 0),
+                    'show_path'              => (string)($this->getPlaybackUrl($device) ?? ''),
+                    'status_color'           => (string)$statusColor,
+                ];
+                
+                $tripRows[] = $tripRow;
+            }
+        }
+
+        // Restore original date range
+        $this->date_from = $originalDateFrom;
+        $this->date_to = $originalDateTo;
+
+        return [
+            'status' => 1,
+            'message' => 'Success',
+            'trips' => $tripRows
         ];
     }
 
@@ -498,6 +716,7 @@ class TripSummaryReport extends DeviceHistoryReport
 
     /**
      * Get playback URL
+     * Opens objects.index (map) with history tab and device/date range
      */
     protected function getPlaybackUrl($device)
     {
@@ -505,15 +724,46 @@ class TripSummaryReport extends DeviceHistoryReport
             return null;
         }
 
-        // Generate playback URL based on device and date range
-        $dateFrom = Formatter::time()->convert($this->date_from);
-        $dateTo   = Formatter::time()->convert($this->date_to);
-
-        return route('history.index', [
+        // Parse date_from and date_to to separate date and time
+        $dateFrom = $this->getDateFrom();
+        $dateTo = $this->getDateTo();
+        
+        // If dates are not set, use current date
+        if (!$dateFrom || !$dateTo) {
+            $dateFrom = date('Y-m-d 00:00:00');
+            $dateTo = date('Y-m-d 23:59:59');
+        }
+        
+        try {
+            // Convert to format expected by objects.index (YYYY-MM-DD and HH:MM)
+            // Format: 'Y-m-d H:i:s' -> split to date and time
+            $fromDateTime = \Carbon\Carbon::parse($dateFrom);
+            $toDateTime = \Carbon\Carbon::parse($dateTo);
+            
+            $fromDate = $fromDateTime->format('Y-m-d');
+            $fromTime = $fromDateTime->format('H:i');
+            $toDate = $toDateTime->format('Y-m-d');
+            $toTime = $toDateTime->format('H:i');
+        } catch (\Exception $e) {
+            // Fallback to current date if parsing fails
+            $fromDate = date('Y-m-d');
+            $fromTime = '00:00';
+            $toDate = date('Y-m-d');
+            $toTime = '23:59';
+        }
+        
+        // Build URL to objects.index with query parameters
+        // JavaScript will detect these and open history tab
+        $url = route('objects.index') . '?' . http_build_query([
             'device_id' => $device->id,
-            'date_from' => $dateFrom,
-            'date_to'   => $dateTo,
+            'from_date' => $fromDate,
+            'from_time' => $fromTime,
+            'to_date' => $toDate,
+            'to_time' => $toTime,
+            'tab' => 'history',
         ]);
+
+        return $url;
     }
 
     /**
@@ -673,9 +923,24 @@ class TripSummaryReport extends DeviceHistoryReport
         ]);
         
         // Convert value to seconds for comparison
+        // Supports formats like "98h 50s", "70h 9min 30s", "320h 19min 38s", "00:00:00"
         $valueSeconds = 0;
-        if (is_string($value) && preg_match('/(\d+):(\d+):(\d+)/', $value, $matches)) {
-            $valueSeconds = (int)$matches[1] * 3600 + (int)$matches[2] * 60 + (int)$matches[3];
+        if (is_string($value) && !empty($value) && $value !== '-' && $value !== '00:00:00') {
+            // Parse HH:MM:SS format
+            if (preg_match('/(\d+):(\d+):(\d+)/', $value, $matches)) {
+                $valueSeconds = (int)$matches[1] * 3600 + (int)$matches[2] * 60 + (int)$matches[3];
+            } else {
+                // Parse "Xh Ymin Zs" format
+                if (preg_match('/(\d+)h/', $value, $matches)) {
+                    $valueSeconds += (int)$matches[1] * 3600;
+                }
+                if (preg_match('/(\d+)min/', $value, $matches)) {
+                    $valueSeconds += (int)$matches[1] * 60;
+                }
+                if (preg_match('/(\d+)s/', $value, $matches)) {
+                    $valueSeconds += (int)$matches[1];
+                }
+            }
         }
         
         switch ($columnName) {
@@ -802,8 +1067,32 @@ class TripSummaryReport extends DeviceHistoryReport
 
         $data = $this->getDeviceHistoryData($device);
 
-        if ($this->isEmptyResult($data))
-            return null;
+        // If no data, return empty row instead of null
+        if ($this->isEmptyResult($data)) {
+            // Return empty data structure with zeros
+            $emptyTableData = $this->getEmptyTable($device);
+            return [
+                'meta'   => $this->getDeviceMeta($device),
+                'table'  => $emptyTableData,
+                'totals' => []
+            ];
+        }
+
+        // Validate data structure before accessing
+        if (!is_array($data) || !isset($data['root']) || !is_object($data['root'])) {
+            // Invalid data structure, return empty table
+            $emptyTableData = $this->getEmptyTable($device);
+            return [
+                'meta'   => $this->getDeviceMeta($device),
+                'table'  => $emptyTableData,
+                'totals' => []
+            ];
+        }
+
+        // Ensure group is initialized before aggregating stats
+        if (!isset($this->group) || !$this->group) {
+            $this->group = new Group('report');
+        }
 
         // Aggregate stats across all devices for totals row
         $this->group->applyArray($data['root']->stats()->only([
@@ -839,17 +1128,46 @@ class TripSummaryReport extends DeviceHistoryReport
             ->with(['company', 'branch'])
             ->chunk(1000, function ($devices) {
                 foreach ($devices as $device) {
-                    $data = $this->generateDevice($device);
+                    try {
+                        $data = $this->generateDevice($device);
 
-                    if ($this->getSkipBlankResults() && empty($data))
-                        continue;
+                        if ($this->getSkipBlankResults() && empty($data))
+                            continue;
 
-                    $this->items[] = $data ? $data : [
-                        'meta' => $this->getDeviceMeta($device),
-                        'error' => trans('front.nothing_found_request')
-                    ];
+                        $this->items[] = $data ? $data : [
+                            'meta' => $this->getDeviceMeta($device),
+                            'error' => trans('front.nothing_found_request')
+                        ];
+                    } catch (\Exception $e) {
+                        // Log error but continue processing other devices
+                        Log::error('TripSummaryReport: Error processing device ' . $device->id . ': ' . $e->getMessage(), [
+                            'device_id' => $device->id,
+                            'device_name' => $device->name ?? 'Unknown',
+                            'exception' => $e->getMessage(),
+                            'trace' => $e->getTraceAsString()
+                        ]);
+                        
+                        // Try to get device meta, but use empty array if it fails
+                        $meta = [];
+                        try {
+                            $meta = $this->getDeviceMeta($device);
+                        } catch (\Exception $metaException) {
+                            Log::warning('TripSummaryReport: Failed to get device meta for device ' . $device->id . ': ' . $metaException->getMessage());
+                        }
+                        
+                        // Add error entry to ensure device appears in report with error message
+                        $this->items[] = [
+                            'meta' => $meta,
+                            'error' => trans('front.nothing_found_request') . ' (' . $e->getMessage() . ')'
+                        ];
+                    }
                 }
             });
+
+        // Ensure group exists before accessing stats
+        if (!isset($this->group) || !$this->group) {
+            $this->group = new Group('report');
+        }
 
         $this->totals = $this->getDataFromGroup($this->group, $this->group->stats()->keys());
     }
@@ -861,6 +1179,11 @@ class TripSummaryReport extends DeviceHistoryReport
     {
         // Calculate totals from aggregated group stats
         if (count($this->items) > 0) {
+            // Ensure group exists before accessing
+            if (!isset($this->group) || !$this->group) {
+                $this->group = new Group('report');
+            }
+            
             // Get aggregated totals from $this->group
             $aggregatedTotals = $this->getTotals($this->group);
             

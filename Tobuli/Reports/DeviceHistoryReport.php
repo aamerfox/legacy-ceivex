@@ -106,7 +106,12 @@ abstract class DeviceHistoryReport extends DeviceReport
             $this->prepareActionsList()
         );
 
-        $history->setRange($this->date_from, $this->date_to);
+        // Normalize dates to ensure they include time (datetime format)
+        // This is critical for querying positions table where time column is datetime
+        $dateFrom = $this->normalizeDateTimeForQuery($this->date_from, true);
+        $dateTo = $this->normalizeDateTimeForQuery($this->date_to, false);
+        
+        $history->setRange($dateFrom, $dateTo);
 
         try {
             return $history->get();
@@ -462,5 +467,66 @@ abstract class DeviceHistoryReport extends DeviceReport
     protected function extendStart()
     {
         return false;
+    }
+
+    /**
+     * Normalize datetime string to ensure it includes time for database queries
+     * If only date is provided (Y-m-d), adds time component
+     * This is critical for querying positions table where time column is datetime
+     * 
+     * @param string|null $datetime The datetime or date string
+     * @param bool $isStart If true, sets time to 00:00:00 (start of day), otherwise 23:59:59 (end of day)
+     * @return string Normalized datetime string in format 'Y-m-d H:i:s'
+     */
+    protected function normalizeDateTimeForQuery($datetime, $isStart = true)
+    {
+        if (empty($datetime)) {
+            // If empty, use current date
+            return $isStart ? date('Y-m-d 00:00:00') : date('Y-m-d 23:59:59');
+        }
+
+        // Trim whitespace
+        $datetime = trim($datetime);
+
+        // Check if it's already in datetime format (contains space and time with seconds)
+        if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $datetime)) {
+            // Already in datetime format with seconds, return as is
+            return $datetime;
+        }
+
+        // Check if it's in date format (Y-m-d) only
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $datetime)) {
+            // Only date provided, add time
+            return $isStart ? $datetime . ' 00:00:00' : $datetime . ' 23:59:59';
+        }
+
+        // Check if it's in date with time format (Y-m-d H:i) but missing seconds
+        if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $datetime)) {
+            // Date with time but no seconds, add seconds
+            return $isStart ? $datetime . ':00' : $datetime . ':59';
+        }
+
+        // Try to parse with Carbon and format
+        try {
+            $carbon = \Carbon\Carbon::parse($datetime);
+            if ($isStart) {
+                $carbon->startOfDay();
+            } else {
+                $carbon->endOfDay();
+            }
+            return $carbon->format('Y-m-d H:i:s');
+        } catch (\Exception $e) {
+            // If parsing fails, try to extract date part and add time
+            if (preg_match('/(\d{4}-\d{2}-\d{2})/', $datetime, $matches)) {
+                return $isStart ? $matches[1] . ' 00:00:00' : $matches[1] . ' 23:59:59';
+            }
+            
+            // Fallback: return current date with time
+            \Log::warning('Failed to normalize datetime for query: ' . $datetime, [
+                'exception' => $e->getMessage(),
+                'is_start' => $isStart
+            ]);
+            return $isStart ? date('Y-m-d 00:00:00') : date('Y-m-d 23:59:59');
+        }
     }
 }
