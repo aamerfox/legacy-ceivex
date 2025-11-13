@@ -1,6 +1,83 @@
 @extends('Frontend.Layouts.modal')
 
-@section('modal_class', 'modal-lg')
+@section('modal_class', 'modal-fullscreen')
+
+@section('head')
+<style>
+    /* Fullscreen modal styling - target modal container */
+    #my_account_settings_edit.modal-fullscreen,
+    .modal-fullscreen {
+        padding: 0 !important;
+    }
+
+    /* Fullscreen modal dialog */
+    .modal-dialog.modal-fullscreen {
+        width: 100vw !important;
+        max-width: 100vw !important;
+        height: 100vh !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    /* Fullscreen modal content */
+    .modal-dialog.modal-fullscreen .modal-content {
+        width: 100vw !important;
+        height: 100vh !important;
+        border: none !important;
+        border-radius: 0 !important;
+        display: flex;
+        flex-direction: column;
+    }
+
+    /* Modal header - fixed height */
+    .modal-dialog.modal-fullscreen .modal-header {
+        flex-shrink: 0;
+    }
+
+    /* Modal body - flexible, scrollable with padding for fixed footer */
+    .modal-dialog.modal-fullscreen .modal-body {
+        flex: 1;
+        overflow-y: auto;
+        min-height: 0;
+        padding-bottom: 80px !important; /* Add padding to prevent content from being hidden behind fixed footer */
+    }
+
+    /* Modal footer - fixed at bottom */
+    .modal-dialog.modal-fullscreen .modal-footer {
+        position: fixed !important;
+        bottom: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        width: 100vw !important;
+        background-color: #fff !important;
+        border-top: 1px solid #ddd !important;
+        padding: 15px !important;
+        z-index: 1000 !important;
+        box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1) !important;
+        display: flex !important;
+        justify-content: flex-end !important;
+        gap: 10px !important;
+    }
+
+    /* Hide buttons section inside modal-body */
+    .modal-dialog.modal-fullscreen .modal-body .buttons {
+        display: none !important;
+    }
+
+    /* Ensure buttons are visible in footer */
+    .modal-dialog.modal-fullscreen .modal-footer .buttons,
+    .modal-dialog.modal-fullscreen .modal-footer > .buttons {
+        display: flex !important;
+        gap: 10px !important;
+        margin: 0 !important;
+    }
+
+    /* Style buttons in footer */
+    .modal-dialog.modal-fullscreen .modal-footer button {
+        margin: 0 !important;
+    }
+</style>
+@stop
 
 @section('title')
     <i class="icon setup"></i> {{ trans('front.setup') }}
@@ -446,8 +523,32 @@
         <div id="setup-secondary-credentials" class="tab-pane"></div>
     </div>
     {!!Form::close()!!}
+@stop
 
+@section('footer')
+    <div class="buttons">
+        <button type="button" class="btn btn-action" data-submit="modal">{!!trans('global.save')!!}</button>
+        <button type="button" class="btn btn-default" data-dismiss="modal">{!!trans('global.cancel')!!}</button>
+    </div>
+@stop
+
+@section('scripts')
     <script>
+        // Move buttons to footer for fullscreen modal when modal is shown
+        $(document).on('shown.bs.modal', '#my_account_settings_edit', function() {
+            var $modal = $(this);
+            if ($modal.find('.modal-dialog').hasClass('modal-fullscreen')) {
+                var $bodyButtons = $modal.find('.modal-body .buttons');
+                var $footer = $modal.find('.modal-footer');
+                
+                // Only move if footer is empty or doesn't have buttons
+                if ($bodyButtons.length && (!$footer.find('.buttons').length)) {
+                    $footer.html($bodyButtons.clone());
+                    $bodyButtons.hide();
+                }
+            }
+        });
+
         var $sms_gateway_container = $('#setup-form-sms-gateway');
         var $settings_container = $('#my_account_settings_edit');
 

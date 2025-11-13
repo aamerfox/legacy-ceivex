@@ -99,7 +99,39 @@ class UserDriversController extends Controller
     {
         $this->checkException('drivers', 'create');
 
-        return view('front::UserDrivers.import');
+        $data = [];
+        
+        // Load companies and branches for admin/manager users
+        $companies = [];
+        $branchesByCompany = [];
+        
+        if (isAdmin() || isManager()) {
+            $companies = \Tobuli\Entities\Company::userAccessible($this->user)
+                ->orderBy('name', 'asc')
+                ->pluck('name', 'id')
+                ->prepend(trans('front.none'), '')
+                ->all();
+            
+            // Load all branches grouped by company_id
+            $allBranches = \Tobuli\Entities\Branch::userAccessible($this->user)
+                ->orderBy('name', 'asc')
+                ->get();
+            
+            $branchesByCompany = [];
+            foreach ($allBranches as $branch) {
+                $companyId = $branch->company_id;
+                // Ensure company_id is used as string key for consistency with JavaScript
+                $companyKey = $companyId !== null ? (string)$companyId : 'null';
+                if (!isset($branchesByCompany[$companyKey])) {
+                    $branchesByCompany[$companyKey] = [];
+                }
+                $branchesByCompany[$companyKey][$branch->id] = $branch->name;
+            }
+        }
+        $data['companies'] = $companies;
+        $data['branchesByCompany'] = $branchesByCompany;
+
+        return view('front::UserDrivers.import')->with($data);
     }
 
     public function importSet(DriverImportManager $importManager)
@@ -114,7 +146,18 @@ class UserDriversController extends Controller
             throw new ValidationException($validator->errors());
         }
 
-        $importManager->import(request()->file('file'));
+        // Prepare additionals with company_id and branch_id for default values
+        $additionals = [];
+        
+        if (request()->has('company_id') && request()->get('company_id') !== '' && request()->get('company_id') !== '0') {
+            $additionals['company_id'] = request()->get('company_id');
+        }
+        
+        if (request()->has('branch_id') && request()->get('branch_id') !== '' && request()->get('branch_id') !== '0') {
+            $additionals['branch_id'] = request()->get('branch_id');
+        }
+
+        $importManager->import(request()->file('file'), $additionals);
 
         return Response::json([
             'status' => 1,
@@ -141,22 +184,25 @@ class UserDriversController extends Controller
 
     private function downloadExampleXlsx()
     {
+        $companyId = request()->get('company_id');
+        $branchId = request()->get('branch_id');
+
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Drivers');
 
         // Define headers with original field names (not translated) for import compatibility
         // The asterisk indicates mandatory field
         $headers = [
             'name*',
-            'company_id',
-            'branch_id',
             'employee_number',
             'rfid',
-            'phone',
+            'phone*',
             'email',
             'description',
             'start_shift',
             'end_shift',
+            'vehicle',
         ];
 
         // Set headers
@@ -182,61 +228,73 @@ class UserDriversController extends Controller
             ]);
         }
 
-        // Add sample data rows
-        $sampleData = [
-            [
-                'John Doe',
-                '1',
-                '1',
-                'EMP001',
-                'RFID001',
-                '+1234567890',
-                'john.doe@example.com',
-                'Driver description',
-                '09:00',
-                '17:00',
-            ],
-            [
-                'Jane Smith',
-                '1',
-                '2',
-                'EMP002',
-                'RFID002',
-                '+1234567891',
-                'jane.smith@example.com',
-                '',
-                '08:00',
-                '16:00',
-            ],
-            [
-                'Bob Johnson',
-                '',
-                '',
-                'EMP003',
-                '',
-                '+1234567892',
-                'bob.johnson@example.com',
-                'Independent driver',
-                '10:00',
-                '18:00',
-            ],
-        ];
-
-        $row = 2;
-        foreach ($sampleData as $dataRow) {
-            foreach ($dataRow as $col => $value) {
-                $sheet->setCellValueByColumnAndRow($col + 1, $row, $value);
+        // Get vehicles filtered by company and branch
+        $vehicles = [];
+        if ($companyId && $companyId !== '' && $companyId !== '0') {
+            $query = $this->user->devices()->where('deleted', 0);
+            $query->where('company_id', $companyId);
+            
+            if ($branchId && $branchId !== '' && $branchId !== '0') {
+                $query->where('branch_id', $branchId);
             }
-            $row++;
+            
+            $devices = $query->orderBy('name', 'asc')->get();
+            foreach ($devices as $device) {
+                $vehicles[] = $device->name . ' (' . $device->id . ')';
+            }
+        }
+
+        // Add Vehicles sheet if we have vehicles
+        if (!empty($vehicles)) {
+            // Create Vehicles sheet first
+            $vehiclesSheet = $spreadsheet->createSheet();
+            $vehiclesSheet->setTitle('Vehicles');
+            
+            // Add vehicles to the Vehicles sheet
+            $vehicleRow = 1;
+            foreach ($vehicles as $vehicle) {
+                $vehiclesSheet->setCellValue('A' . $vehicleRow, $vehicle);
+                $vehicleRow++;
+            }
+            
+            // Switch back to Drivers sheet (index 0)
+            $spreadsheet->setActiveSheetIndex(0);
+            $sheet = $spreadsheet->getActiveSheet();
+            
+            // Create formula reference to Vehicles sheet
+            // Use single quotes around sheet name to handle any special characters
+            $vehiclesCount = count($vehicles);
+            $vehiclesRange = "'Vehicles'!\$A\$1:\$A\$" . $vehiclesCount;
+            
+            // Add data validation to the vehicle column (column I)
+            // We'll add it for rows 2-1000
+            for ($i = 2; $i <= 1000; $i++) {
+                $cell = $sheet->getCell('I' . $i);
+                $validation = $cell->getDataValidation();
+                $validation->setType(\PhpOffice\PhpSpreadsheet\Cell\DataValidation::TYPE_LIST);
+                $validation->setErrorStyle(\PhpOffice\PhpSpreadsheet\Cell\DataValidation::STYLE_INFORMATION);
+                $validation->setAllowBlank(true);
+                $validation->setShowInputMessage(true);
+                $validation->setShowErrorMessage(true);
+                $validation->setShowDropDown(true);
+                $validation->setErrorTitle('Invalid Vehicle');
+                $validation->setError('Please select a vehicle from the list');
+                $validation->setPromptTitle('Select Vehicle');
+                $validation->setPrompt('Choose a vehicle from the dropdown list');
+                $validation->setFormula1($vehiclesRange);
+            }
         }
 
         // Auto-size columns
-        foreach (range('A', 'J') as $col) {
+        foreach (range('A', 'I') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
         // Set header row height
         $sheet->getRowDimension(1)->setRowHeight(25);
+
+        // Set active sheet back to Drivers
+        $spreadsheet->setActiveSheetIndex(0);
 
         // Create temporary file
         $filename = 'import_drivers_example.xlsx';
@@ -260,55 +318,14 @@ class UserDriversController extends Controller
         // The asterisk indicates mandatory field
         $headers = [
             'name*',
-            'company_id',
-            'branch_id',
             'employee_number',
             'rfid',
-            'phone',
+            'phone*',
             'email',
             'description',
             'start_shift',
             'end_shift',
-        ];
-
-        // Sample data rows
-        $sampleData = [
-            [
-                'John Doe',
-                '1',
-                '1',
-                'EMP001',
-                'RFID001',
-                '+1234567890',
-                'john.doe@example.com',
-                'Driver description',
-                '09:00',
-                '17:00',
-            ],
-            [
-                'Jane Smith',
-                '1',
-                '2',
-                'EMP002',
-                'RFID002',
-                '+1234567891',
-                'jane.smith@example.com',
-                '',
-                '08:00',
-                '16:00',
-            ],
-            [
-                'Bob Johnson',
-                '',
-                '',
-                'EMP003',
-                '',
-                '+1234567892',
-                'bob.johnson@example.com',
-                'Independent driver',
-                '10:00',
-                '18:00',
-            ],
+            'vehicle',
         ];
 
         // Create temporary file
@@ -327,15 +344,97 @@ class UserDriversController extends Controller
         // Write headers
         fputcsv($file, $headers, ';');
         
-        // Write sample data
-        foreach ($sampleData as $row) {
-            fputcsv($file, $row, ';');
-        }
-        
         fclose($file);
 
         return response()->download($tempPath, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ])->deleteFileAfterSend(true);
+    }
+
+    public function vehiclesByCompany()
+    {
+        $this->checkException('drivers', 'view');
+
+        $companyId = request()->get('company_id');
+        $branchId = request()->get('branch_id');
+
+        // Get user's devices
+        $query = $this->user->devices()->where('deleted', 0);
+
+        // Filter by company if provided
+        if ($companyId && $companyId !== '' && $companyId !== '0') {
+            $query->where('company_id', $companyId);
+        }
+
+        // Filter by branch if provided
+        if ($branchId && $branchId !== '' && $branchId !== '0') {
+            $query->where('branch_id', $branchId);
+        }
+
+        $devices = $query->orderBy('name', 'asc')->get();
+
+        // Format vehicles for the response
+        $vehicles = $devices->map(function($device) {
+            return [
+                'id' => $device->id,
+                'name' => $device->name,
+                'plate_number' => $device->plate_number,
+                'formatted' => $device->name . ' (' . $device->id . ')',
+            ];
+        })->toArray();
+
+        return Response::json([
+            'status' => 1,
+            'vehicles' => $vehicles
+        ]);
+    }
+
+    public function branchesByCompany()
+    {
+        $this->checkException('drivers', 'view');
+
+        $companyId = request()->get('company_id');
+
+        // Get user's accessible branches
+        $query = \Tobuli\Entities\Branch::userAccessible($this->user);
+
+        // Filter by company if provided
+        if ($companyId && $companyId !== '' && $companyId !== '0') {
+            $query->where('company_id', $companyId);
+        }
+
+        $branches = $query->orderBy('name', 'asc')->get();
+
+        // Format branches for the response as {id: name} object
+        $branchesFormatted = [];
+        foreach ($branches as $branch) {
+            $branchesFormatted[$branch->id] = $branch->name;
+        }
+
+        return Response::json($branchesFormatted);
+    }
+
+    public function getBranchesByCompany($companyId)
+    {
+        $this->checkException('drivers', 'view');
+
+        // Validate company ID
+        if (!$companyId || $companyId === '' || $companyId === '0') {
+            return Response::json([], 200);
+        }
+
+        // Get user's accessible branches filtered by company
+        $branches = \Tobuli\Entities\Branch::userAccessible($this->user)
+            ->where('company_id', $companyId)
+            ->orderBy('name', 'asc')
+            ->get();
+
+        // Format branches as {id: name} object for Form::select compatibility
+        $branchesFormatted = [];
+        foreach ($branches as $branch) {
+            $branchesFormatted[$branch->id] = $branch->name;
+        }
+
+        return Response::json($branchesFormatted);
     }
 }

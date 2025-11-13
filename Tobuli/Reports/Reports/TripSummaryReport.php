@@ -208,7 +208,7 @@ class TripSummaryReport extends DeviceHistoryReport
         $row = [
             'company'                    => (string)($companyName ?: ''),
             'branch'                     => (string)($branchName ?: ''),
-            'department'                 => (string)($this->getDepartment($device) ?? '-'),
+            'group'                      => (string)($this->getDepartment($device) ?? '-'),
             'object'                     => (string)($this->getObjectInfo($device) ?? '-'),
             'vehicle_brand'              => (string)($device->vehicle_brand ?? '-'),
             'vehicle_model'              => (string)($device->vehicle_model ?? '-'),

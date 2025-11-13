@@ -18,7 +18,7 @@
             @show
         </div>
         <div class="modal-footer">
-            
+            @yield('footer')
         </div>
     </div>
 

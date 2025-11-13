@@ -305,6 +305,9 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('user_drivers/table', ['as' => 'user_drivers.table', 'uses' => 'UserDriversController@table']);
     Route::get('user_drivers/{id}/activity_log/{table?}', ['as' => 'user_drivers.activity_log', 'uses' => 'UserDriversController@activityLog']);
     Route::get('user_drivers/devices/{id?}', ['as' => 'user_drivers.devices', 'uses' => 'UserDriversController@devices']);
+    Route::get('user_drivers/vehicles_by_company', ['as' => 'user_drivers.vehicles_by_company', 'uses' => 'UserDriversController@vehiclesByCompany']);
+    Route::get('user_drivers/branches_by_company', ['as' => 'user_drivers.branches_by_company', 'uses' => 'UserDriversController@branchesByCompany']);
+    Route::get('api/branches/{companyId}', ['as' => 'api.branches.by_company', 'uses' => 'UserDriversController@getBranchesByCompany']);
     Route::get('user_drivers/import', ['as' => 'user_drivers.import', 'uses' => 'UserDriversController@import']);
     Route::get('user_drivers/download_example/{format}', ['as' => 'user_drivers.download_example', 'uses' => 'UserDriversController@downloadExample']);
     Route::post('user_drivers/import', ['as' => 'user_drivers.import_set', 'uses' => 'UserDriversController@importSet']);

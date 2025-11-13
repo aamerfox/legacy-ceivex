@@ -6,12 +6,20 @@ use Illuminate\Support\Arr;
 use Tobuli\Entities\UserDriver;
 use Tobuli\Entities\Company;
 use Tobuli\Entities\Branch;
+use Tobuli\Entities\Device;
+use Tobuli\Entities\User;
 use Tobuli\Exceptions\ValidationException;
 use Tobuli\Importers\Importer;
 
 class DriverImporter extends Importer
 {
     protected $defaults = [];
+
+    public function setDefaults(array $defaults)
+    {
+        $this->defaults = $defaults;
+        return $this;
+    }
 
     protected function importItem($data, $additionals = [])
     {
@@ -22,6 +30,9 @@ class DriverImporter extends Importer
         $data = $this->normalizeDataTypes($data);
         
         $data = $this->resolveCompanyAndBranch($data);
+        
+        // Extract vehicle before validation (it's not a fillable field)
+        $vehicleValue = Arr::pull($data, 'vehicle', null);
 
         if (!$this->validate($data)) {
             return;
@@ -33,7 +44,12 @@ class DriverImporter extends Importer
             return;
         }
 
-        $this->create($data);
+        $driver = $this->create($data);
+        
+        // Assign vehicle if provided
+        if ($vehicleValue && $driver) {
+            $this->assignVehicle($driver, $vehicleValue, $data);
+        }
     }
 
     private function normalizeDataTypes(array $data): array
@@ -157,12 +173,129 @@ class DriverImporter extends Importer
     {
         beginTransaction();
         try {
-            UserDriver::create($data);
+            $driver = UserDriver::create($data);
+            commitTransaction();
+            return $driver;
         } catch (\Exception $e) {
             rollbackTransaction();
             throw $e;
         }
-        commitTransaction();
+    }
+    
+    private function resolveVehicle($vehicleValue, $user, $companyId = null)
+    {
+        if (empty($vehicleValue)) {
+            return null;
+        }
+        
+        // Extract vehicle ID from format: "VehicleName (ID)"
+        // Format: "VehicleName (123)" where 123 is the vehicle ID
+        $vehicleId = null;
+        if (preg_match('/^(.+?)\s*\((\d+)\)$/', $vehicleValue, $matches)) {
+            $vehicleName = trim($matches[1]);
+            $vehicleId = (int)$matches[2];
+            
+            // Try to find by ID first (most reliable)
+            $device = $user->devices()->find($vehicleId);
+            if ($device) {
+                // Validate company if provided
+                if ($companyId && $device->company_id != $companyId) {
+                    throw new ValidationException(['vehicle' => trans('validation.vehicle_must_belong_to_selected_company', [], 'en') ?: 'Vehicle must belong to the selected company']);
+                }
+                // Verify name matches (additional validation)
+                if ($device->name !== $vehicleName) {
+                    // Name doesn't match, but ID is correct - still allow it
+                    // This handles cases where vehicle name changed but ID is still valid
+                }
+                return $device;
+            }
+        }
+        
+        // Try to find by ID if numeric (direct ID input)
+        if (is_numeric($vehicleValue)) {
+            $device = $user->devices()->find((int)$vehicleValue);
+            if ($device) {
+                // Validate company if provided
+                if ($companyId && $device->company_id != $companyId) {
+                    throw new ValidationException(['vehicle' => trans('validation.vehicle_must_belong_to_selected_company', [], 'en') ?: 'Vehicle must belong to the selected company']);
+                }
+                return $device;
+            }
+        }
+        
+        // Try to find by name or plate_number (fallback)
+        // Remove ID part if present: "VehicleName (123)" -> "VehicleName"
+        $searchValue = preg_replace('/\s*\(\d+\)$/', '', $vehicleValue);
+        
+        $query = $user->devices()
+            ->where(function($q) use ($searchValue) {
+                $q->where('devices.name', $searchValue)
+                  ->orWhere('devices.plate_number', $searchValue);
+            })
+            ->where('devices.deleted', 0);
+        
+        // If vehicle value contains parentheses, extract name and plate
+        if (preg_match('/^(.+?)\s*\(([^)]+)\)$/', $searchValue, $matches)) {
+            $name = trim($matches[1]);
+            $plateNumber = trim($matches[2]);
+            // Only use this if plate_number is not numeric (to avoid confusion with ID)
+            if (!is_numeric($plateNumber)) {
+                $query = $user->devices()
+                    ->where(function($q) use ($name, $plateNumber) {
+                        $q->where(function($q2) use ($name, $plateNumber) {
+                            $q2->where('devices.name', $name)
+                               ->where('devices.plate_number', $plateNumber);
+                        })
+                        ->orWhere('devices.name', $name)
+                        ->orWhere('devices.plate_number', $plateNumber);
+                    })
+                    ->where('devices.deleted', 0);
+            }
+        }
+        
+        // Filter by company if provided
+        if ($companyId) {
+            $query->where('devices.company_id', $companyId);
+        }
+        
+        $device = $query->first();
+        
+        if (!$device) {
+            throw new ValidationException(['vehicle' => trans('validation.vehicle_not_found', ['value' => $vehicleValue], 'en') ?: "Vehicle '{$vehicleValue}' not found"]);
+        }
+        
+        return $device;
+    }
+    
+    private function assignVehicle($driver, $vehicleValue, $data)
+    {
+        $user = User::find($data['user_id']);
+        if (!$user) {
+            return;
+        }
+        
+        try {
+            $device = $this->resolveVehicle($vehicleValue, $user, $data['company_id'] ?? null);
+            
+            if ($device) {
+                // Assign vehicle using device_id (current device)
+                $driver->device_id = $device->id;
+                $driver->save();
+                
+                // Also sync to many-to-many relationship
+                $driver->devices()->sync([$device->id]);
+            }
+        } catch (ValidationException $e) {
+            // Re-throw validation exceptions
+            throw $e;
+        } catch (\Exception $e) {
+            // Log other exceptions but don't fail the import
+            \Log::warning('Failed to assign vehicle to driver during import', [
+                'driver_id' => $driver->id,
+                'vehicle_value' => $vehicleValue,
+                'error' => $e->getMessage()
+            ]);
+        }
     }
 
     public function getValidationBaseRules(): array
@@ -178,6 +311,7 @@ class DriverImporter extends Importer
             'description' => 'nullable|string',
             'start_shift' => 'nullable|date_format:H:i',
             'end_shift' => 'nullable|date_format:H:i',
+            'vehicle' => 'nullable|string|max:255',
         ];
     }
 
