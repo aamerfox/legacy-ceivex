@@ -66,8 +66,9 @@ class ObjectsController extends Controller {
             ->pluck('name', 'id');
 
         // Get available device statuses for filtering
-        // Statuses: Moving (Green), Idle (Yellow), Stop (Red), Inactive (Blue), Never Connected (Gray)
+        // Statuses: All, Moving (Green), Idle (Yellow), Stop (Red), Inactive (Blue), Never Connected (Gray)
         $statuses = [
+            'all'                          => trans('front.all'),
             Device::STATUS_MOVE            => trans('front.moving'),
             Device::STATUS_IDLE            => trans('front.idle'),
             Device::STATUS_STOP            => trans('front.stop'),

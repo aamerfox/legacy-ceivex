@@ -662,8 +662,11 @@
                     statusValues = statusValues ? [statusValues] : [];
                 }
                 
-                // Filter out empty values
-                statusValues = statusValues.filter(function(v) { return v && v !== '' && v !== null; });
+                // Filter out empty values and 'all' option
+                // If 'all' is selected, don't apply status filter (show all objects)
+                statusValues = statusValues.filter(function(v) { 
+                    return v && v !== '' && v !== null && v !== 'all'; 
+                });
                 
                 var filters = {};
                 

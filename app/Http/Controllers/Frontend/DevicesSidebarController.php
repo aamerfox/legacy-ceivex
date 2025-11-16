@@ -50,6 +50,16 @@ class DevicesSidebarController extends AbstractSidebarItemsController
         }
 
         if ($filters) {
+            // Remove 'all' from status filter if present (safety check)
+            if (isset($filters['status']) && is_array($filters['status'])) {
+                $filters['status'] = array_filter($filters['status'], function($status) {
+                    return $status !== 'all';
+                });
+                // If status array is empty after filtering, remove it
+                if (empty($filters['status'])) {
+                    unset($filters['status']);
+                }
+            }
             $query->filter($filters);
         }
 
@@ -70,11 +80,12 @@ class DevicesSidebarController extends AbstractSidebarItemsController
 
     /**
      * Get available device statuses for filtering
-     * Statuses: Moving (Green), Idle (Yellow), Stop (Red), Inactive (Blue), Never Connected (Gray)
+     * Statuses: All, Moving (Green), Idle (Yellow), Stop (Red), Inactive (Blue), Never Connected (Gray)
      */
     protected function getStatuses()
     {
         $statuses = [
+            'all'                          => trans('front.all'),
             Device::STATUS_MOVE            => trans('front.moving'),
             Device::STATUS_IDLE            => trans('front.idle'),
             Device::STATUS_STOP            => trans('front.stop'),
@@ -168,6 +179,12 @@ class DevicesSidebarController extends AbstractSidebarItemsController
         // Apply status filters (if any) - but exclude status filter from filters array
         // since we're counting by status
         if ($filters && isset($filters['status'])) {
+            // Remove 'all' from status filter if present (safety check)
+            if (is_array($filters['status'])) {
+                $filters['status'] = array_filter($filters['status'], function($status) {
+                    return $status !== 'all';
+                });
+            }
             // Remove status filter as we want to count all statuses
             $filtersWithoutStatus = $filters;
             unset($filtersWithoutStatus['status']);
@@ -175,6 +192,16 @@ class DevicesSidebarController extends AbstractSidebarItemsController
                 $query->filter($filtersWithoutStatus);
             }
         } elseif ($filters) {
+            // Remove 'all' from status filter if present (safety check)
+            if (isset($filters['status']) && is_array($filters['status'])) {
+                $filters['status'] = array_filter($filters['status'], function($status) {
+                    return $status !== 'all';
+                });
+                // If status array is empty after filtering, remove it
+                if (empty($filters['status'])) {
+                    unset($filters['status']);
+                }
+            }
             $query->filter($filters);
         }
 
