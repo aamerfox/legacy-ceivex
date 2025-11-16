@@ -472,7 +472,71 @@
             font-size: 9px;
         }
     }
-</style>
+.select2-container {
+    z-index: 9999 !important;
+}
+
+.select2-dropdown {
+    z-index: 999999 !important;
+}
+
+ /* Accordion container must not hide dropdown */
+ #objects-filters-collapse {
+     overflow: visible !important;
+     z-index: auto !important;
+ }
+
+ /* Ensure dropdown isn't clipped */
+ .panel-body,
+ .tab-pane-header,
+ .tab-pane-body,
+ .filters-grid {
+     overflow: visible !important;
+ }
+
+ /* Make sidebar full height of the page */
+ #sidebar.sidebar.left {
+     height: 100vh !important;
+     max-height: 100vh !important;
+     top: 0 !important;
+     bottom: 0 !important;
+ }
+
+ #sidebar .sidebar-content {
+     height: 100% !important;
+     max-height: 100% !important;
+     display: flex !important;
+     flex-direction: column !important;
+     overflow: hidden !important;
+ }
+
+ #sidebar .sidebar-content .nav-tabs {
+     flex-shrink: 0 !important;
+ }
+
+ #sidebar .sidebar-content .tab-content {
+     flex: 1 !important;
+     display: flex !important;
+     flex-direction: column !important;
+     min-height: 0 !important;
+     overflow: hidden !important;
+ }
+
+ #sidebar .sidebar-content #objects_tab.tab-pane {
+     flex: 1 !important;
+     display: flex !important;
+     flex-direction: column !important;
+     min-height: 0 !important;
+     overflow: hidden !important;
+ }
+
+ #sidebar .sidebar-content #objects_tab .tab-pane-body {
+     flex: 1 !important;
+     overflow-y: auto !important;
+     overflow-x: hidden !important;
+     min-height: 0 !important;
+ }
+ </style>
 
 {{-- === Script === --}}
 {{--@push('scripts')--}}
