@@ -239,6 +239,23 @@
         width: 100% !important;
     }
 
+    .bootstrap-select {
+        z-index: 9999 !important;
+    }
+
+    .bootstrap-select .dropdown-menu {
+        z-index: 99999 !important;
+    }
+
+    .bootstrap-select.open {
+        z-index: 99999 !important;
+        background-color: #ffffff !important;
+    }
+
+    .bootstrap-select .dropdown-menu.inner {
+        z-index: 999999 !important;
+    }
+
     .status-filter-select + .select2-container .select2-selection {
         min-height: 38px;
         border: 1px solid #ddd;
@@ -472,70 +489,63 @@
             font-size: 9px;
         }
     }
-.select2-container {
-    z-index: 9999 !important;
-}
 
-.select2-dropdown {
-    z-index: 999999 !important;
-}
+    /* Accordion container must not hide dropdown */
+    #objects-filters-collapse {
+        overflow: visible !important;
+    }
 
- /* Accordion container must not hide dropdown */
- #objects-filters-collapse {
-     overflow: visible !important;
-     z-index: auto !important;
- }
 
- /* Ensure dropdown isn't clipped */
- .panel-body,
- .tab-pane-header,
- .tab-pane-body,
- .filters-grid {
-     overflow: visible !important;
- }
+    /* Ensure dropdown isn't clipped */
+    .panel-body,
+    .tab-pane-header,
+    .tab-pane-body,
+    .filters-grid {
+        overflow: visible !important;
+    }
 
- /* Make sidebar full height of the page */
- #sidebar.sidebar.left {
-     height: 100vh !important;
-     max-height: 100vh !important;
-     top: 0 !important;
-     bottom: 0 !important;
- }
+    /* Make sidebar full height of the page */
+    #sidebar.sidebar.left {
+        height: 100vh !important;
+        max-height: 100vh !important;
+        top: 0 !important;
+        bottom: 0 !important;
+    }
 
- #sidebar .sidebar-content {
-     height: 100% !important;
-     max-height: 100% !important;
-     display: flex !important;
-     flex-direction: column !important;
-     overflow: hidden !important;
- }
+    #sidebar .sidebar-content {
+        height: 100% !important;
+        max-height: 100% !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: hidden !important;
+    }
 
- #sidebar .sidebar-content .nav-tabs {
-     flex-shrink: 0 !important;
- }
+    #sidebar .sidebar-content .nav-tabs {
+        flex-shrink: 0 !important;
+    }
 
- #sidebar .sidebar-content .tab-content {
-     flex: 1 !important;
-     display: flex !important;
-     flex-direction: column !important;
-     min-height: 0 !important;
-     overflow: hidden !important;
- }
+    #sidebar .sidebar-content .tab-content {
+        flex: 1 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+    }
 
- #sidebar .sidebar-content #objects_tab.tab-pane {
-     flex: 1 !important;
-     display: flex !important;
-     flex-direction: column !important;
-     min-height: 0 !important;
-     overflow: hidden !important;
- }
+    #sidebar .sidebar-content #objects_tab.tab-pane {
+        flex: 1 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+    }
 
- #sidebar .sidebar-content #objects_tab .tab-pane-body {
-     flex: 1 !important;
-     overflow-y: auto !important;
-     overflow-x: hidden !important;
-     min-height: 0 !important;
- }
+    #sidebar .sidebar-content #objects_tab .tab-pane-body {
+        flex: 1 !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        min-height: 0 !important;
+    }
  </style>
 
 {{-- === Script === --}}
@@ -626,23 +636,50 @@
             // The route that returns the status counts HTML
             var STATUS_COUNTS_URL = "{{ route('objects.sidebar.status_counts') }}";
 
+            // Helper function to get value from select (works with both Select2 and Bootstrap Select)
+            function getSelectValue($el) {
+                if (!$el.length) return '';
+                
+                // For Bootstrap Select, the underlying select element's val() should work
+                // But we need to get it from the actual select element, not the wrapper
+                var val = $el.val();
+                
+                // Handle multi-select (returns array)
+                if ($el.attr('multiple')) {
+                    return val && val.length > 0 ? val : [];
+                }
+                
+                // Return single value or empty string
+                return val || '';
+            }
+
             // 1) Build current query params from inputs:
             function params() {
-                var statusValues = $status.val();
+                var statusValues = getSelectValue($status);
+                
+                // Ensure statusValues is an array for multi-select
+                if (!Array.isArray(statusValues)) {
+                    statusValues = statusValues ? [statusValues] : [];
+                }
+                
+                // Filter out empty values
+                statusValues = statusValues.filter(function(v) { return v && v !== '' && v !== null; });
+                
                 var filters = {};
                 
-                if (statusValues && statusValues.length > 0) {
+                if (statusValues.length > 0) {
                     filters.status = statusValues;
                 }
 
                 var result = {
-                    company_id:      $company.val() || '',
-                    branch_id:       $branch.val() || '',
-                    device_group_id: $group.val() || '',
-                    device_id:       $device.val() || '',
-                    search:          $search.val() || ''
+                    company_id:      getSelectValue($company) || '',
+                    branch_id:       getSelectValue($branch) || '',
+                    device_group_id: getSelectValue($group) || '',
+                    device_id:       getSelectValue($device) || '',
+                    search:          ($search.val() || '').trim()
                 };
 
+                // Only add filters if there are actual filter values
                 if (Object.keys(filters).length > 0) {
                     result.filters = filters;
                 }
@@ -654,6 +691,9 @@
             var req = null;
             function loadSidebar(pushUrl = true) {
                 var q = params();
+                
+                // Debug logging (remove in production)
+                console.log('Loading sidebar with params:', q);
 
                 if (req && req.abort) { try { req.abort(); } catch(e) {} }
                 req = $.get(SIDEBAR_URL, q)
@@ -667,7 +707,7 @@
                         }
                     })
                     .fail(function(xhr){
-                        console.error('Sidebar load failed', xhr.status);
+                        console.error('Sidebar load failed', xhr.status, xhr.responseText);
                     });
             }
 
@@ -692,10 +732,21 @@
 
             // === CLEAR FILTER BUTTON ===
             $('#objects-filters-clear-btn').on('click', function () {
-                // reset selects and search (keep Select2 in sync)
-                $('#filter_company, #filter_branch, #filter_group, #filter_device, #filter_status')
-                    .val(null)
-                    .trigger('change.select2');
+                // reset selects and search (works with both Select2 and Bootstrap Select)
+                $('#filter_company, #filter_branch, #filter_group, #filter_device, #filter_status').each(function() {
+                    var $el = $(this);
+                    $el.val(null);
+                    
+                    // Trigger appropriate event based on what's initialized
+                    if ($el.data('selectpicker')) {
+                        $el.selectpicker('refresh');
+                        $el.trigger('changed.bs.select');
+                    } else if ($el.data('select2')) {
+                        $el.trigger('change.select2');
+                    } else {
+                        $el.trigger('change');
+                    }
+                });
 
                 $('#filter_search').val('');
 
@@ -704,35 +755,52 @@
                 loadStatusCounters();
             });
 
+            // Helper function to attach change event (works with both Select2 and Bootstrap Select)
+            function attachFilterChange($el, callback, filterName) {
+                if (!$el.length) return;
+                
+                // Wrap callback with logging
+                var wrappedCallback = function(e) {
+                    console.log('Filter changed:', filterName, 'Value:', getSelectValue($el));
+                    callback.call(this, e);
+                };
+                
+                // Attach Bootstrap Select event
+                $el.on('changed.bs.select', wrappedCallback);
+                
+                // Attach Select2 event
+                $el.on('change.select2', wrappedCallback);
+                
+                // Attach standard change event as fallback
+                $el.on('change', wrappedCallback);
+            }
+
             // 3) Wire events:
             // When you choose a more specific filter, clear its children to avoid mismatched combinations.
-            $company.on('change', function(){
+            attachFilterChange($company, function(){
                 loadSidebar();
                 loadStatusCounters();
-            });
+            }, 'company');
 
-            $branch.on('change', function(){
-                // $group.val('').trigger('change.select2');
-                // $device.val('').trigger('change.select2');
+            attachFilterChange($branch, function(){
                 loadSidebar();
                 loadStatusCounters();
-            });
+            }, 'branch');
 
-            $group.on('change', function(){
-                // $device.val('').trigger('change.select2');
+            attachFilterChange($group, function(){
                 loadSidebar();
                 loadStatusCounters();
-            });
+            }, 'group');
 
-            $device.on('change', function(){
+            attachFilterChange($device, function(){
                 loadSidebar();
                 loadStatusCounters();
-            });
+            }, 'device');
 
-            $status.on('change', function(){
+            attachFilterChange($status, function(){
                 loadSidebar();
                 loadStatusCounters();
-            });
+            }, 'status');
 
             // Debounce search typing:
             var t = null;
@@ -755,17 +823,34 @@
                 }
             }, 100);
 
+            // Helper function to set select value (works with both Select2 and Bootstrap Select)
+            function setSelectValue($el, value) {
+                if (!$el.length) return;
+                
+                $el.val(value);
+                
+                // Trigger appropriate refresh based on what's initialized
+                if ($el.data('selectpicker')) {
+                    $el.selectpicker('refresh');
+                    $el.trigger('changed.bs.select');
+                } else if ($el.data('select2')) {
+                    $el.trigger('change.select2');
+                } else {
+                    $el.trigger('change');
+                }
+            }
+
             // 5) Back/forward support: restore UI and reload
             window.addEventListener('popstate', function(e){
                 var s = e.state || {};
-                $company.val(s.company_id || '').trigger('change.select2');
-                $branch.val(s.branch_id || '').trigger('change.select2');
-                $group.val(s.device_group_id || '').trigger('change.select2');
-                $device.val(s.device_id || '').trigger('change.select2');
+                setSelectValue($company, s.company_id || '');
+                setSelectValue($branch, s.branch_id || '');
+                setSelectValue($group, s.device_group_id || '');
+                setSelectValue($device, s.device_id || '');
                 if (s.filters && s.filters.status) {
-                    $status.val(s.filters.status).trigger('change.select2');
+                    setSelectValue($status, s.filters.status);
                 } else {
-                    $status.val(null).trigger('change.select2');
+                    setSelectValue($status, null);
                 }
                 $search.val(s.search || '');
                 loadSidebar(false);
