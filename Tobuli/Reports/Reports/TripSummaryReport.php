@@ -136,15 +136,15 @@ class TripSummaryReport extends DeviceHistoryReport
                     'distance'               => (string)($group->stats()->has('distance') ? $group->stats()->human('distance') : '0'),
                     'total_distance'         => (string)(Formatter::distance()->human($cumulativeDistance)),
                     'running_vs_stop'        => $this->calculateRunningVsStop($group), // Keep as array
-                    'running'                => (string)($group->stats()->has('drive_duration') ? $group->stats()->human('drive_duration') : '00:00:00'),
-                    'idle'                   => (string)($group->stats()->has('engine_idle') ? $group->stats()->human('engine_idle') : '00:00:00'),
-                    'idle_color'             => (string)$this->getColumnStatusColor('idle', $group->stats()->has('engine_idle') ? $group->stats()->human('engine_idle') : '00:00:00', $group, $device),
-                    'work'                   => (string)($group->stats()->has('engine_work') ? $group->stats()->human('engine_work') : '00:00:00'),
-                    'inactive'               => (string)($this->calculateInactiveForGroup($group) ?? '00:00:00'),
-                    'inactive_color'        => (string)$this->getColumnStatusColor('inactive', $this->calculateInactiveForGroup($group) ?? '00:00:00', $group, $device),
-                    'stop'                   => (string)($group->stats()->has('stop_duration') ? $group->stats()->human('stop_duration') : '00:00:00'),
-                    'stop_color'            => (string)$this->getColumnStatusColor('stop', $group->stats()->has('stop_duration') ? $group->stats()->human('stop_duration') : '00:00:00', $group, $device),
-                    'running_color'         => (string)$this->getColumnStatusColor('running', $group->stats()->has('drive_duration') ? $group->stats()->human('drive_duration') : '00:00:00', $group, $device),
+                    'running'                => (string)($group->stats()->has('drive_duration') ? Formatter::duration()->human($group->stats()->get('drive_duration')->get(), 'standart') : '0' . trans('front.second_short')),
+                    'running_color'         => (string)$this->getColumnStatusColor('running', '', $group, $device),
+                    'idle'                   => (string)($group->stats()->has('engine_idle') ? Formatter::duration()->human($group->stats()->get('engine_idle')->get(), 'standart') : '0' . trans('front.second_short')),
+                    'idle_color'             => (string)$this->getColumnStatusColor('idle', '', $group, $device),
+                    'stop'                   => (string)($group->stats()->has('stop_duration') ? Formatter::duration()->human($group->stats()->get('stop_duration')->get(), 'standart') : '0' . trans('front.second_short')),
+                    'stop_color'            => (string)$this->getColumnStatusColor('stop', '', $group, $device),
+                    'inactive'               => (string)($this->calculateInactiveForGroup($group) ?? '0' . trans('front.second_short')),
+                    'inactive_color'        => (string)$this->getColumnStatusColor('inactive', '', $group, $device),
+                    'work'                   => (string)($group->stats()->has('engine_work') ? Formatter::duration()->human($group->stats()->get('engine_work')->get(), 'standart') : '0' . trans('front.second_short')),
                     'speed_avg'              => (int)($group->stats()->has('speed_avg') ? round($group->stats()->get('speed_avg')->get()) : 0),
                     'speed_max'              => (int)($group->stats()->has('speed_max') ? round($group->stats()->get('speed_max')->get()) : 0),
                     'cost_based_on_distance' => 'NA',
@@ -215,11 +215,11 @@ class TripSummaryReport extends DeviceHistoryReport
             'driver'                     => (string)($driver['name'] ?? 'No Dr'),
             'imei_no'                    => (string)($device->imei ?? '-'),
             'distance'                   => (string)($root->stats()->has('distance') ? $root->stats()->human('distance') : '0'),
-            'running'                    => (string)($root->stats()->has('drive_duration') ? $root->stats()->human('drive_duration') : '00:00:00'),
-            'idle'                       => (string)($root->stats()->has('engine_idle') ? $root->stats()->human('engine_idle') : '00:00:00'),
-            'stop'                       => (string)($root->stats()->has('stop_duration') ? $root->stats()->human('stop_duration') : '00:00:00'),
-            'inactive'                   => (string)($this->calculateInactive($root) ?? '00:00:00'),
-            'work'                       => (string)($root->stats()->has('engine_work') ? $root->stats()->human('engine_work') : '00:00:00'),
+            'running'                    => (string)($root->stats()->has('drive_duration') ? Formatter::duration()->human($root->stats()->get('drive_duration')->get(), 'standart') : '0' . trans('front.second_short')),
+            'idle'                       => (string)($root->stats()->has('engine_idle') ? Formatter::duration()->human($root->stats()->get('engine_idle')->get(), 'standart') : '0' . trans('front.second_short')),
+            'stop'                       => (string)($root->stats()->has('stop_duration') ? Formatter::duration()->human($root->stats()->get('stop_duration')->get(), 'standart') : '0' . trans('front.second_short')),
+            'inactive'                   => (string)($this->calculateInactive($root) ?? '0' . trans('front.second_short')),
+            'work'                       => (string)($root->stats()->has('engine_work') ? Formatter::duration()->human($root->stats()->get('engine_work')->get(), 'standart') : '0' . trans('front.second_short')),
             'working_days'               => (string)($workingDays ?? '0'),
             'running_vs_stop'            => $runningVsStop, // Keep as array for progress bar
             'first_ignition_on_time'     => (string)($firstIgnitionOn['time'] ?? '-'),
@@ -291,11 +291,11 @@ class TripSummaryReport extends DeviceHistoryReport
             'driver'                     => (string)($driver['name'] ?? 'No Dr'),
             'imei_no'                    => (string)($device->imei ?? '-'),
             'distance'                   => '0',
-            'running'                    => '00:00:00',
-            'idle'                       => '00:00:00',
-            'stop'                       => '00:00:00',
-            'inactive'                   => '00:00:00',
-            'work'                       => '00:00:00',
+            'running'                    => '0' . trans('front.second_short'),
+            'idle'                       => '0' . trans('front.second_short'),
+            'stop'                       => '0' . trans('front.second_short'),
+            'inactive'                   => '0' . trans('front.second_short'),
+            'work'                       => '0' . trans('front.second_short'),
             'working_days'               => '0',
             'running_vs_stop'            => ['running_percent' => 0, 'stop_percent' => 0],
             'first_ignition_on_time'     => '-',
@@ -413,15 +413,15 @@ class TripSummaryReport extends DeviceHistoryReport
                     'distance'               => (string)($group->stats()->has('distance') ? $group->stats()->human('distance') : '0'),
                     'total_distance'         => (string)(Formatter::distance()->human($cumulativeDistance)),
                     'running_vs_stop'        => $this->calculateRunningVsStop($group),
-                    'running'                => (string)($group->stats()->has('drive_duration') ? $group->stats()->human('drive_duration') : '00:00:00'),
-                    'running_color'         => (string)$this->getColumnStatusColor('running', $group->stats()->has('drive_duration') ? $group->stats()->human('drive_duration') : '00:00:00', $group, $device),
-                    'idle'                   => (string)($group->stats()->has('engine_idle') ? $group->stats()->human('engine_idle') : '00:00:00'),
-                    'idle_color'             => (string)$this->getColumnStatusColor('idle', $group->stats()->has('engine_idle') ? $group->stats()->human('engine_idle') : '00:00:00', $group, $device),
-                    'work'                   => (string)($group->stats()->has('engine_work') ? $group->stats()->human('engine_work') : '00:00:00'),
-                    'inactive'               => (string)($this->calculateInactiveForGroup($group) ?? '00:00:00'),
-                    'inactive_color'        => (string)$this->getColumnStatusColor('inactive', $this->calculateInactiveForGroup($group) ?? '00:00:00', $group, $device),
-                    'stop'                   => (string)($group->stats()->has('stop_duration') ? $group->stats()->human('stop_duration') : '00:00:00'),
-                    'stop_color'            => (string)$this->getColumnStatusColor('stop', $group->stats()->has('stop_duration') ? $group->stats()->human('stop_duration') : '00:00:00', $group, $device),
+                    'running'                => (string)($group->stats()->has('drive_duration') ? Formatter::duration()->human($group->stats()->get('drive_duration')->get(), 'standart') : '0' . trans('front.second_short')),
+                    'running_color'         => (string)$this->getColumnStatusColor('running', '', $group, $device),
+                    'idle'                   => (string)($group->stats()->has('engine_idle') ? Formatter::duration()->human($group->stats()->get('engine_idle')->get(), 'standart') : '0' . trans('front.second_short')),
+                    'idle_color'             => (string)$this->getColumnStatusColor('idle', '', $group, $device),
+                    'stop'                   => (string)($group->stats()->has('stop_duration') ? Formatter::duration()->human($group->stats()->get('stop_duration')->get(), 'standart') : '0' . trans('front.second_short')),
+                    'stop_color'            => (string)$this->getColumnStatusColor('stop', '', $group, $device),
+                    'inactive'               => (string)($this->calculateInactiveForGroup($group) ?? '0' . trans('front.second_short')),
+                    'inactive_color'        => (string)$this->getColumnStatusColor('inactive', '', $group, $device),
+                    'work'                   => (string)($group->stats()->has('engine_work') ? Formatter::duration()->human($group->stats()->get('engine_work')->get(), 'standart') : '0' . trans('front.second_short')),
                     'speed_avg'              => (int)($group->stats()->has('speed_avg') ? round($group->stats()->get('speed_avg')->get()) : 0),
                     'speed_max'              => (int)($group->stats()->has('speed_max') ? round($group->stats()->get('speed_max')->get()) : 0),
                     'cost_based_on_distance' => 'NA',
@@ -691,7 +691,7 @@ class TripSummaryReport extends DeviceHistoryReport
             $inactiveDuration = 0;
         }
 
-        return Formatter::duration()->human($inactiveDuration);
+        return Formatter::duration()->human($inactiveDuration, 'standart');
     }
 
     /**
@@ -806,16 +806,76 @@ class TripSummaryReport extends DeviceHistoryReport
             return '-';
         }
 
-        // Try to get odometer from position other/parameters
-        if (isset($position->other) && is_array($position->other)) {
-            foreach (['odometer', 'totalDistance', 'distance'] as $key) {
-                if (isset($position->other[$key])) {
-                    return Formatter::distance()->human($position->other[$key]);
+        $value = null;
+        $valueInMeters = false;
+
+        $meterKeys = ['totaldistance', 'totalDistance', 'distance', 'metric.odometer'];
+        $kilometerKeys = ['odometer', 'odometer_value', 'odometer_km', 'mileage'];
+
+        $hasParameterMethod = method_exists($position, 'hasParameter');
+        $getParameterMethod = method_exists($position, 'getParameter');
+
+        if ($hasParameterMethod && $getParameterMethod) {
+            foreach ($meterKeys as $key) {
+                if ($position->hasParameter($key)) {
+                    $value = $position->getParameter($key);
+                    $valueInMeters = true;
+                    break;
+                }
+            }
+
+            if ($value === null) {
+                foreach ($kilometerKeys as $key) {
+                    if ($position->hasParameter($key)) {
+                        $value = $position->getParameter($key);
+                        break;
+                    }
                 }
             }
         }
 
-        return '-';
+        if ($value === null && isset($position->other) && is_array($position->other)) {
+            foreach ($meterKeys as $key) {
+                if (array_key_exists($key, $position->other)) {
+                    $value = $position->other[$key];
+                    $valueInMeters = true;
+                    break;
+                }
+            }
+
+            if ($value === null) {
+                foreach ($kilometerKeys as $key) {
+                    if (array_key_exists($key, $position->other)) {
+                        $value = $position->other[$key];
+                        break;
+                    }
+                }
+            }
+        }
+
+        if ($value === null || $value === '') {
+            return '-';
+        }
+
+        if (!is_numeric($value)) {
+            $value = preg_replace('/[^0-9.\-]/', '', (string)$value);
+        }
+
+        if ($value === '' || !is_numeric($value)) {
+            return '-';
+        }
+
+        $numericValue = (float)$value;
+
+        if ($valueInMeters) {
+            $numericValue = $numericValue / 1000;
+        }
+
+        if ($numericValue < 0) {
+            return '-';
+        }
+
+        return Formatter::distance()->human($numericValue);
     }
 
     /**
@@ -835,7 +895,7 @@ class TripSummaryReport extends DeviceHistoryReport
             $inactiveDuration = 0;
         }
 
-        return Formatter::duration()->human($inactiveDuration);
+        return Formatter::duration()->human($inactiveDuration, 'standart');
     }
 
     /**
@@ -911,6 +971,7 @@ class TripSummaryReport extends DeviceHistoryReport
     
     /**
      * Get status color for a column based on value
+     * Always returns color regardless of value (as per user requirement)
      */
     protected function getColumnStatusColor($columnName, $value, $group, $device)
     {
@@ -922,58 +983,29 @@ class TripSummaryReport extends DeviceHistoryReport
             'engine' => 'yellow',
         ]);
         
-        // Convert value to seconds for comparison
-        // Supports formats like "98h 50s", "70h 9min 30s", "320h 19min 38s", "00:00:00"
-        $valueSeconds = 0;
-        if (is_string($value) && !empty($value) && $value !== '-' && $value !== '00:00:00') {
-            // Parse HH:MM:SS format
-            if (preg_match('/(\d+):(\d+):(\d+)/', $value, $matches)) {
-                $valueSeconds = (int)$matches[1] * 3600 + (int)$matches[2] * 60 + (int)$matches[3];
-            } else {
-                // Parse "Xh Ymin Zs" format
-                if (preg_match('/(\d+)h/', $value, $matches)) {
-                    $valueSeconds += (int)$matches[1] * 3600;
-                }
-                if (preg_match('/(\d+)min/', $value, $matches)) {
-                    $valueSeconds += (int)$matches[1] * 60;
-                }
-                if (preg_match('/(\d+)s/', $value, $matches)) {
-                    $valueSeconds += (int)$matches[1];
-                }
-            }
-        }
-        
         switch ($columnName) {
-            case 'idle':
-                // Idle (Yellow) - if has idle time
-                if ($valueSeconds > 0) {
-                    $color = $iconColors['engine'] ?? $defaultColors['engine'] ?? 'yellow';
-                    return $this->normalizeColor($color, '#FFFF00');
-                }
-                break;
-            case 'stop':
-                // Stop (Red) - if has stop time
-                if ($valueSeconds > 0) {
-                    $color = $iconColors['stopped'] ?? $defaultColors['stopped'] ?? 'yellow';
-                    return $this->normalizeColor($color, '#FF0000');
-                }
-                break;
             case 'running':
-                // Moving (Green) - if has running time
-                if ($valueSeconds > 0) {
-                    $color = $iconColors['moving'] ?? $defaultColors['moving'] ?? 'green';
-                    return $this->normalizeColor($color, '#00FF00');
-                }
-                break;
+                // Moving (Green) - always show color
+                $color = $iconColors['moving'] ?? $defaultColors['moving'] ?? 'green';
+                return $this->normalizeColor($color, '#00FF00');
+            case 'idle':
+                // Idle (Yellow) - always show color
+                $color = $iconColors['engine'] ?? $defaultColors['engine'] ?? 'yellow';
+                return $this->normalizeColor($color, '#FFFF00');
+            case 'stop':
+                // Stop (Red) - always show color
+                $color = $iconColors['stopped'] ?? $defaultColors['stopped'] ?? 'yellow';
+                return $this->normalizeColor($color, '#FF0000');
             case 'inactive':
-                // Inactive (Blue) - if has inactive time
-                if ($valueSeconds > 0) {
-                    return '#0000FF'; // Blue
+                // Inactive (Blue) - always show color
+                // Check if device is offline (Never Connected - Gray)
+                if ($device && !$device->active) {
+                    return '#808080'; // Gray for Never Connected
                 }
-                break;
+                return '#0000FF'; // Blue for Inactive
         }
         
-        return 'transparent'; // No color if no value
+        return 'transparent'; // Default for unknown columns
     }
     
     /**

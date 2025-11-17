@@ -235,48 +235,17 @@
                                     <td>{{ $s($row['imei_no'] ?? null) }}</td>
                                     <td class="text-right">{{ $s($row['distance'] ?? null) }}</td>
                                     @php
-                                        // Get status colors for columns
-                                        // Convert time strings to seconds for comparison
-                                        if (!function_exists('timeToSeconds')) {
-                                            function timeToSeconds($timeStr) {
-                                                if (empty($timeStr) || $timeStr === '-' || $timeStr === '00:00:00') {
-                                                    return 0;
-                                                }
-                                                // Parse formats like "98h 50s", "70h 9min 30s", "320h 19min 38s", "00:00:00"
-                                                $seconds = 0;
-                                                if (preg_match('/(\d+)h/', $timeStr, $matches)) {
-                                                    $seconds += (int)$matches[1] * 3600;
-                                                }
-                                                if (preg_match('/(\d+)min/', $timeStr, $matches)) {
-                                                    $seconds += (int)$matches[1] * 60;
-                                                }
-                                                if (preg_match('/(\d+)s/', $timeStr, $matches)) {
-                                                    $seconds += (int)$matches[1];
-                                                }
-                                                // Also handle HH:MM:SS format
-                                                if (preg_match('/(\d+):(\d+):(\d+)/', $timeStr, $matches)) {
-                                                    $seconds = (int)$matches[1] * 3600 + (int)$matches[2] * 60 + (int)$matches[3];
-                                                }
-                                                return $seconds;
-                                            }
-                                        }
-                                        
+                                        // Get status values
                                         $runningValue = $s($row['running'] ?? null);
                                         $idleValue = $s($row['idle'] ?? null);
                                         $stopValue = $s($row['stop'] ?? null);
                                         $inactiveValue = $s($row['inactive'] ?? null);
                                         
-                                        // Determine colors based on actual time values (not just existence)
-                                        $runningSeconds = timeToSeconds($runningValue);
-                                        $idleSeconds = timeToSeconds($idleValue);
-                                        $stopSeconds = timeToSeconds($stopValue);
-                                        $inactiveSeconds = timeToSeconds($inactiveValue);
-                                        
-                                        // Apply colors only if time > 0
-                                        $runningColor = ($runningSeconds > 0) ? '#00FF00' : 'transparent'; // Green for Moving
-                                        $idleColor = ($idleSeconds > 0) ? '#FFFF00' : 'transparent'; // Yellow for Idle
-                                        $stopColor = ($stopSeconds > 0) ? '#FF0000' : 'transparent'; // Red for Stop
-                                        $inactiveColor = ($inactiveSeconds > 0) ? '#0000FF' : 'transparent'; // Blue for Inactive
+                                        // Always show colors regardless of value
+                                        $runningColor = '#00FF00'; // Green for Moving
+                                        $idleColor = '#FFFF00'; // Yellow for Idle
+                                        $stopColor = '#FF0000'; // Red for Stop
+                                        $inactiveColor = '#0000FF'; // Blue for Inactive (or Gray if device inactive)
                                     @endphp
                                     <td style="background-color: {{ $runningColor }};">{{ $runningValue }}</td>
                                     <td style="background-color: {{ $idleColor }};">{{ $idleValue }}</td>
@@ -358,9 +327,9 @@
                                                             <th class="text-center">{{ trans('front.running_vs_stop') }}</th>
                                                             <th>{{ trans('front.running') }}</th>
                                                             <th>{{ trans('front.idle') }}</th>
-                                                            <th>{{ trans('front.work') }}</th>
-                                                            <th>{{ trans('front.inactive') }}</th>
                                                             <th>{{ trans('front.stop') }}</th>
+                                                            <th>{{ trans('front.inactive') }}</th>
+                                                            <th>{{ trans('front.work') }}</th>
                                                             <th>{{ trans('front.speed') }} AVG</th>
                                                             <th>{{ trans('front.speed') }} MAX</th>
                                                             <th>{{ trans('front.over_speed') }}</th>
@@ -610,70 +579,18 @@
                     }
                     html += '</td>';
                     
-                    // Get status colors for trip columns
-                    // Use colors from backend if available, otherwise calculate them
-                    var runningColor = (t.running_color && t.running_color !== 'transparent' && t.running_color !== '') ? t.running_color : 'transparent';
-                    var idleColor = (t.idle_color && t.idle_color !== 'transparent' && t.idle_color !== '') ? t.idle_color : 'transparent';
-                    var stopColor = (t.stop_color && t.stop_color !== 'transparent' && t.stop_color !== '') ? t.stop_color : 'transparent';
-                    var inactiveColor = (t.inactive_color && t.inactive_color !== 'transparent' && t.inactive_color !== '') ? t.inactive_color : 'transparent';
+                    // Get status colors for trip columns - always show colors regardless of value
+                    var runningColor = (t.running_color && t.running_color !== 'transparent' && t.running_color !== '') ? t.running_color : '#00FF00'; // Green for Moving
+                    var idleColor = (t.idle_color && t.idle_color !== 'transparent' && t.idle_color !== '') ? t.idle_color : '#FFFF00'; // Yellow for Idle
+                    var stopColor = (t.stop_color && t.stop_color !== 'transparent' && t.stop_color !== '') ? t.stop_color : '#FF0000'; // Red for Stop
+                    var inactiveColor = (t.inactive_color && t.inactive_color !== 'transparent' && t.inactive_color !== '') ? t.inactive_color : '#0000FF'; // Blue for Inactive
                     
-                    // Helper function to convert time string to seconds (used if colors not provided)
-                    function timeToSeconds(timeStr) {
-                        if (!timeStr || timeStr === '-' || timeStr === '00:00:00') {
-                            return 0;
-                        }
-                        var seconds = 0;
-                        // Parse formats like "98h 50s", "70h 9min 30s", "320h 19min 38s"
-                        var hourMatch = timeStr.match(/(\d+)h/);
-                        if (hourMatch) {
-                            seconds += parseInt(hourMatch[1]) * 3600;
-                        }
-                        var minMatch = timeStr.match(/(\d+)min/);
-                        if (minMatch) {
-                            seconds += parseInt(minMatch[1]) * 60;
-                        }
-                        var secMatch = timeStr.match(/(\d+)s/);
-                        if (secMatch) {
-                            seconds += parseInt(secMatch[1]);
-                        }
-                        // Also handle HH:MM:SS format
-                        var timeMatch = timeStr.match(/(\d+):(\d+):(\d+)/);
-                        if (timeMatch) {
-                            seconds = parseInt(timeMatch[1]) * 3600 + parseInt(timeMatch[2]) * 60 + parseInt(timeMatch[3]);
-                        }
-                        return seconds;
-                    }
-                    
-                    // If colors are not provided from backend, calculate them from values
-                    if (!runningColor || runningColor === 'transparent') {
-                        var runningValue = t.running || '00:00:00';
-                        var runningSeconds = timeToSeconds(runningValue);
-                        runningColor = (runningSeconds > 0) ? '#00FF00' : 'transparent'; // Green for Moving
-                    }
-                    
-                    if (!idleColor || idleColor === 'transparent') {
-                        var idleValue = t.idle || '00:00:00';
-                        var idleSeconds = timeToSeconds(idleValue);
-                        idleColor = (idleSeconds > 0) ? '#FFFF00' : 'transparent'; // Yellow for Idle
-                    }
-                    
-                    if (!stopColor || stopColor === 'transparent') {
-                        var stopValue = t.stop || '00:00:00';
-                        var stopSeconds = timeToSeconds(stopValue);
-                        stopColor = (stopSeconds > 0) ? '#FF0000' : 'transparent'; // Red for Stop
-                    }
-                    
-                    if (!inactiveColor || inactiveColor === 'transparent') {
-                        var inactiveValue = t.inactive || '00:00:00';
-                        var inactiveSeconds = timeToSeconds(inactiveValue);
-                        inactiveColor = (inactiveSeconds > 0) ? '#0000FF' : 'transparent'; // Blue for Inactive
-                    }
-                    
+                    // Column order: Running, Idle, Stop, Inactive, Work (matching summary table)
                     html += '<td style="background-color: ' + runningColor + ';">' + s(t.running) + '</td>';
                     html += '<td style="background-color: ' + idleColor + ';">' + s(t.idle) + '</td>';
-                    html += '<td>' + s(t.work) + '</td>';
-                    html += '<td style="background-color: ' + inactiveColor + ';">' + s(t.inactive) + '</td>';
                     html += '<td style="background-color: ' + stopColor + ';">' + s(t.stop) + '</td>';
+                    html += '<td style="background-color: ' + inactiveColor + ';">' + s(t.inactive) + '</td>';
+                    html += '<td>' + s(t.work) + '</td>';
                     html += '<td class="text-right">' + (typeof sav === 'number' ? sav.toLocaleString() : s(sav)) + '</td>';
                     html += '<td class="text-right">' + (typeof smax === 'number' ? smax.toLocaleString() : s(smax)) + '</td>';
                     html += '<td class="text-center">' + (parseInt(t.over_speed || 0)) + '</td>';
