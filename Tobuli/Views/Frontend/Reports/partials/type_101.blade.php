@@ -38,6 +38,33 @@
                         .ts-meta { font-size:12px; color:#666; }
                         .ts-subtable { background:#fafafa; }
                         
+                        /* Expand/Collapse Icon Styling */
+                        .expand-trips {
+                            text-align: center;
+                            vertical-align: middle;
+                            cursor: pointer;
+                            width: 30px;
+                            padding: 8px 4px !important;
+                        }
+                        
+                        .expand-icon {
+                            display: inline-block;
+                            font-size: 14px;
+                            color: #333;
+                            transition: transform 0.3s ease;
+                            cursor: pointer;
+                        }
+                        
+                        .expand-icon.expanded {
+                            transform: rotate(90deg);
+                        }
+                        
+                        .expand-icon.disabled {
+                            color: #ccc;
+                            cursor: not-allowed;
+                            opacity: 0.5;
+                        }
+                        
                         /* Completely disable all hover effects - override Bootstrap table-hover */
                         #trip-summary-table.table-hover tbody tr:hover,
                         #trip-summary-table tbody tr:hover {
@@ -138,6 +165,34 @@
                         .total-summary-row { background-color: #e8f4f8 !important; font-weight: bold; }
                         .loading-spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #f3f3f3; border-top: 2px solid #3498db; border-radius: 50%; animation: spin 1s linear infinite; }
                         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+                        
+                        /* Empty State Styling */
+                        .trip-report-empty-state {
+                            text-align: center;
+                            padding: 60px 20px;
+                            background-color: #f9f9f9;
+                            border: 1px solid #ddd;
+                            border-radius: 4px;
+                            margin: 20px 0;
+                        }
+                        
+                        .trip-report-empty-state i {
+                            font-size: 64px;
+                            color: #ccc;
+                            margin-bottom: 20px;
+                            display: block;
+                        }
+                        
+                        .trip-report-empty-state h4 {
+                            color: #666;
+                            margin-bottom: 10px;
+                            font-weight: 500;
+                        }
+                        
+                        .trip-report-empty-state p {
+                            color: #999;
+                            font-size: 14px;
+                        }
                     </style>
 
                     <table class="table table-bordered ts-table" id="trip-summary-table">
@@ -176,7 +231,8 @@
                             <tbody>
                             {{-- Total Summary Row: Shows only Distance summation --}}
                             <tr class="total-summary-row">
-                                <td colspan="9" style="text-align: right; font-weight: bold;">{{ trans('front.total') }}:</td>
+                                <td style="text-align: center;">-</td>
+                                <td colspan="8" style="text-align: right; font-weight: bold;">{{ trans('front.total') }}:</td>
                                 <td class="text-right" style="font-weight: bold;">
                                     @php
                                         // Format total distance
@@ -212,18 +268,14 @@
                                 @endphp
 
                                 {{-- Device Summary Row (Normal Background - Changes to Orange when clicked) --}}
-                                <tr class="device-summary-row" 
-                                    style="background-color: #ffffff; cursor: pointer;" 
+                                <tr class="device-summary-row {{ !$hasTrips ? 'no-trips' : '' }}" 
+                                    style="background-color: #ffffff; {{ $hasTrips ? 'cursor: pointer;' : 'cursor: default;' }}" 
                                     data-device-row="{{ $rowId }}" 
                                     data-target="{{ $tripsRowId }}"
                                     data-device-id="{{ $deviceId }}"
                                     data-no-of-trips="{{ $noOfTrips }}">
-                                    <td class="expand-trips" style="cursor: pointer; text-align: center; vertical-align: middle;">
-                                        @if($hasTrips)
-                                            <i class="icon chevron-right expand-icon" style="font-size: 16px; color: #000;"></i>
-                                        @else
-                                            <span style="color: #666;">-</span>
-                                        @endif
+                                    <td class="expand-trips">
+                                        <i class="fa fa-chevron-right expand-icon {{ !$hasTrips ? 'disabled' : '' }}" aria-hidden="true"></i>
                                     </td>
                                     <td>{{ $s($row['company'] ?? null) }}</td>
                                     <td>{{ $s($row['branch'] ?? null) }}</td>
@@ -352,6 +404,17 @@
                 </div>
             </div>
         </div>
+    @else
+        {{-- Empty State --}}
+        <div class="panel panel-default">
+            <div class="panel-body">
+                <div class="trip-report-empty-state">
+                    <i class="fa fa-table" aria-hidden="true"></i>
+                    <h4>{{ trans('front.no_data_found') }}</h4>
+                    <p>{{ trans('front.no_trip_data_available') ?: 'No trip data available for the selected period.' }}</p>
+                </div>
+            </div>
+        </div>
     @endif
 
     {{-- JavaScript for expand/collapse functionality with AJAX --}}
@@ -386,24 +449,25 @@
                     var deviceId = deviceRow.getAttribute('data-device-id');
                     var noOfTrips = parseInt(deviceRow.getAttribute('data-no-of-trips') || 0);
                     
+                    var icon = deviceRow.querySelector('i.expand-icon');
+                    if (!icon) {
+                        console.error('Expand icon not found');
+                        return;
+                    }
+                    
+                    // Check if icon is disabled (no trips) or if there are no trips
+                    if (icon.classList.contains('disabled') || noOfTrips === 0) {
+                        return; // Don't do anything if there are no trips
+                    }
+                    
                     if (!targetId) {
                         console.error('No target ID found for row:', deviceRow);
                         return;
                     }
                     
-                    if (noOfTrips === 0) {
-                        return; // No trips to show
-                    }
-                    
                     var tripsRow = document.getElementById(targetId);
                     if (!tripsRow) {
                         console.error('Trips row not found:', targetId);
-                        return;
-                    }
-                    
-                    var icon = deviceRow.querySelector('i.expand-icon');
-                    if (!icon) {
-                        console.error('Expand icon not found');
                         return;
                     }
                     
@@ -433,8 +497,7 @@
                 deviceRow.classList.add('expanded');
                 deviceRow.style.backgroundColor = '#ffa500';
                 deviceRow.style.fontWeight = 'bold';
-                icon.className = 'icon chevron-down expand-icon';
-                icon.style.transform = 'rotate(90deg)';
+                icon.classList.add('expanded');
                 
                 // Check if trips are already loaded
                 if (deviceRow.getAttribute('data-trips-loaded') === 'true') {
@@ -518,8 +581,7 @@
                 deviceRow.classList.remove('expanded');
                 deviceRow.style.backgroundColor = '#ffffff';
                 deviceRow.style.fontWeight = 'normal';
-                icon.className = 'icon chevron-right expand-icon';
-                icon.style.transform = 'rotate(0deg)';
+                icon.classList.remove('expanded');
             }
 
             function renderTrips(tbody, trips) {
