@@ -146,7 +146,7 @@
                                 <th style="width:30px;"></th>
                                 <th>{{ trans('front.company') }}</th>
                                 <th>{{ trans('front.branch') }}</th>
-                                <th>{{ trans('front.department') }}</th>
+                                <th>{{ trans('front.group') }}</th>
                                 <th>{{ trans('front.object') }}</th>
                                 <th>{{ trans('validation.attributes.vehicle_brand') }}</th>
                                 <th>{{ trans('validation.attributes.vehicle_model') }}</th>
@@ -166,8 +166,6 @@
                                 <th>{{ trans('front.last_ignition_off_location') }}</th>
                                 <th>{{ trans('front.speed') }} AVG</th>
                                 <th>{{ trans('front.speed') }} MAX</th>
-                                <th>{{ trans('front.cost_based_on') }} ({{ trans('front.distance') }})</th>
-                                <th>{{ trans('front.cost_based_on') }} ({{ trans('front.duration') }})</th>
                                 <th>{{ trans('front.over_speed') }}</th>
                                 <th>{{ trans('front.alerts') }}</th>
                                 <th>{{ trans('front.no_of_trip') }}</th>
@@ -186,7 +184,7 @@
                                     @endphp
                                     {{ $formattedDistance }}
                                 </td>
-                                <td colspan="20"></td>
+                                <td colspan="18"></td>
                             </tr>
 
                             {{-- Device Summary Rows: One row per device showing summary of all trips --}}
@@ -319,8 +317,6 @@
                                         {{ is_numeric($max) ? number_format($max) : $s($max) }}
                                     </td>
 
-                                    <td>{{ $s($row['cost_based_on_distance'] ?? 'NA') }}</td>
-                                    <td>{{ $s($row['cost_based_on_duration'] ?? 'NA') }}</td>
                                     <td class="text-center">{{ (int) ($row['over_speed'] ?? 0) }}</td>
                                     <td class="text-center">{{ (int) ($row['alerts'] ?? 0) }}</td>
                                     <td class="text-center">{{ (int) ($row['no_of_trip'] ?? 0) }}</td>
@@ -339,7 +335,7 @@
                                 {{-- Nested trips (collapsible) - Empty container, will be filled via AJAX --}}
                                 @if($hasTrips)
                                     <tr id="{{ $tripsRowId }}" class="trips-detail-row" style="display: none;">
-                                        <td colspan="29" style="padding:0; background-color: #fafafa;">
+                                        <td colspan="26" style="padding:0; background-color: #fafafa;">
                                             <div class="trips-loading" style="text-align: center; padding: 20px;">
                                                 <div class="loading-spinner"></div>
                                                 <span style="margin-left: 10px;">{{ trans('front.loading') }}...</span>
@@ -348,7 +344,6 @@
                                                 <table class="table table-bordered table-striped ts-subtable" style="margin:0;">
                                                     <thead>
                                                         <tr class="warning">
-                                                            <th style="width:30px;"></th>
                                                             <th>{{ trans('front.start_time') }}</th>
                                                             <th>{{ trans('front.start_location') }}</th>
                                                             <th>{{ trans('front.start_odometer') }}</th>
@@ -368,8 +363,6 @@
                                                             <th>{{ trans('front.stop') }}</th>
                                                             <th>{{ trans('front.speed') }} AVG</th>
                                                             <th>{{ trans('front.speed') }} MAX</th>
-                                                            <th>{{ trans('front.cost_based_on') }} ({{ trans('front.distance') }})</th>
-                                                            <th>{{ trans('front.cost_based_on') }} ({{ trans('front.duration') }})</th>
                                                             <th>{{ trans('front.over_speed') }}</th>
                                                             <th>{{ trans('front.alerts') }}</th>
                                                             <th>{{ trans('front.show_path') }}</th>
@@ -505,24 +498,24 @@
                                 deviceRow.setAttribute('data-trips-loaded', 'true');
                             } else {
                                 // No trips found
-                                if (tbody) {
-                                    tbody.innerHTML = '<tr><td colspan="25" style="text-align: center; padding: 20px;">{{ trans("front.no_data_found") }}</td></tr>';
+                                 if (tbody) {
+                                     tbody.innerHTML = '<tr><td colspan="22" style="text-align: center; padding: 20px;">{{ trans("front.no_data_found") }}</td></tr>';
                                 }
                                 if (loadingDiv) loadingDiv.style.display = 'none';
                                 if (contentDiv) contentDiv.style.display = 'block';
                             }
                         } catch (e) {
                             console.error('Error parsing response:', e);
-                            if (tbody) {
-                                tbody.innerHTML = '<tr><td colspan="25" style="text-align: center; padding: 20px; color: red;">{{ trans("front.error_loading_data") }}</td></tr>';
+                             if (tbody) {
+                                 tbody.innerHTML = '<tr><td colspan="22" style="text-align: center; padding: 20px; color: red;">{{ trans("front.error_loading_data") }}</td></tr>';
                             }
                             if (loadingDiv) loadingDiv.style.display = 'none';
                             if (contentDiv) contentDiv.style.display = 'block';
                         }
                     } else {
                         console.error('AJAX request failed:', xhr.status);
-                        if (tbody) {
-                            tbody.innerHTML = '<tr><td colspan="25" style="text-align: center; padding: 20px; color: red;">{{ trans("front.error_loading_data") }}</td></tr>';
+                         if (tbody) {
+                             tbody.innerHTML = '<tr><td colspan="22" style="text-align: center; padding: 20px; color: red;">{{ trans("front.error_loading_data") }}</td></tr>';
                         }
                         if (loadingDiv) loadingDiv.style.display = 'none';
                         if (contentDiv) contentDiv.style.display = 'block';
@@ -531,8 +524,8 @@
                 
                 xhr.onerror = function() {
                     console.error('AJAX request error');
-                    if (tbody) {
-                        tbody.innerHTML = '<tr><td colspan="25" style="text-align: center; padding: 20px; color: red;">{{ trans("front.error_loading_data") }}</td></tr>';
+                     if (tbody) {
+                         tbody.innerHTML = '<tr><td colspan="22" style="text-align: center; padding: 20px; color: red;">{{ trans("front.error_loading_data") }}</td></tr>';
                     }
                     if (loadingDiv) loadingDiv.style.display = 'none';
                     if (contentDiv) contentDiv.style.display = 'block';
@@ -577,7 +570,6 @@
                         tStop = Math.max(0, Math.min(100, parseFloat(t.running_vs_stop.stop_percent || 0)));
                     }
                     
-                    var statusColor = t.status_color || '#808080';
                     var sav = t.speed_avg || 0;
                     var smax = t.speed_max || 0;
                     var sp = t.show_path || '';
@@ -590,7 +582,6 @@
                     };
                     
                     html += '<tr>';
-                    html += '<td style="background-color: ' + statusColor + '; width:30px; border:1px solid #ddd;" title="Status"></td>';
                     html += '<td>' + s(t.start_time) + '</td>';
                     html += '<td>' + (t.start_location || '-') + '</td>';
                     html += '<td>' + s(t.start_odometer) + '</td>';
@@ -685,8 +676,6 @@
                     html += '<td style="background-color: ' + stopColor + ';">' + s(t.stop) + '</td>';
                     html += '<td class="text-right">' + (typeof sav === 'number' ? sav.toLocaleString() : s(sav)) + '</td>';
                     html += '<td class="text-right">' + (typeof smax === 'number' ? smax.toLocaleString() : s(smax)) + '</td>';
-                    html += '<td>' + s(t.cost_based_on_distance) + '</td>';
-                    html += '<td>' + s(t.cost_based_on_duration) + '</td>';
                     html += '<td class="text-center">' + (parseInt(t.over_speed || 0)) + '</td>';
                     html += '<td class="text-center">' + (parseInt(t.alerts || 0)) + '</td>';
                     html += '<td>';
