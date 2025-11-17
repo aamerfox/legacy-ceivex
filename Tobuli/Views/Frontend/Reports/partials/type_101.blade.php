@@ -33,8 +33,8 @@
                             align-items:stretch;
                         }
                         .ts-prog > span { display:block; height:100%; }
-                        .ts-prog .run  { background:#3cba54; }  /* green */
-                        .ts-prog .stop { background:#db3236; }  /* red   */
+                        .ts-prog .run  { background:#00FF00; }  /* green - matches Running status */
+                        .ts-prog .stop { background:#FF0000; }  /* red - matches Stop status */
                         .ts-meta { font-size:12px; color:#666; }
                         .ts-subtable { background:#fafafa; }
                         
