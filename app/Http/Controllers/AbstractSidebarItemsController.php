@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Schema;
 use Tobuli\Entities\AbstractGroup;
 use Tobuli\Entities\Company;
 use Illuminate\Database\Query\Builder as QB;
@@ -170,30 +171,26 @@ abstract class AbstractSidebarItemsController extends Controller
             // Hard filters (branch/group/device and visibility)
             ->when(
                 $branchId || $deviceGroupId || $deviceId || $restrictToUserDevices,
-                function ($q) use ($branchId, $deviceGroupId, $deviceId, $restrictToUserDevices) {
-                    $q->whereExists(function (QB $b) use ($branchId, $deviceGroupId, $deviceId, $restrictToUserDevices) {
+                function ($q) use ($branchId, $deviceGroupId, $deviceId, $restrictToUserDevices, $user) {
+                    $q->whereExists(function (QB $b) use ($branchId, $deviceGroupId, $deviceId, $restrictToUserDevices, $user) {
                         $b->selectRaw(1)
                             ->from('branches')
                             ->whereColumn('branches.company_id', 'companies.id')
                             ->when($branchId, fn(QB $x) => $x->where('branches.id', $branchId))
-                            ->whereExists(function (QB $g) use ($deviceGroupId, $deviceId, $restrictToUserDevices) {
+                            ->whereExists(function (QB $g) use ($deviceGroupId, $deviceId, $restrictToUserDevices, $user) {
                                 $g->selectRaw(1)
                                     ->from('device_groups')
                                     ->whereColumn('device_groups.branch_id', 'branches.id')
                                     ->when($deviceGroupId, fn(QB $x) => $x->where('device_groups.id', $deviceGroupId))
-                                    ->whereExists(function (QB $p) use ($deviceId, $restrictToUserDevices) {
-                                        if ($restrictToUserDevices) {
+                                    ->whereExists(function (QB $p) use ($deviceId, $restrictToUserDevices, $user) {
+                                        if ($restrictToUserDevices || $deviceId) {
+                                            // Always use user_device_pivot when device_id is provided or for non-privileged users
                                             $p->selectRaw(1)
                                                 ->from('user_device_pivot as udp')
                                                 ->whereColumn('udp.group_id', 'device_groups.id')
+                                                ->where('udp.user_id', $user->id)
                                                 ->when($deviceId, fn(QB $x) => $x->where('udp.device_id', $deviceId));
                                         }
-//                                        else {
-//                                            $p->selectRaw(1)
-//                                                ->from('devices')
-//                                                ->whereColumn('devices.group_id', 'device_groups.id')
-//                                                ->when($deviceId, fn(QB $x) => $x->where('devices.id', $deviceId));
-//                                        }
                                     });
                             });
                     });
@@ -240,18 +237,26 @@ abstract class AbstractSidebarItemsController extends Controller
                     $b->select(['branches.id', 'branches.company_id', 'branches.name'])
                         ->when($branchId, fn($x) => $x->whereKey($branchId))
                         ->when($search !== '', fn($x) => $x->where('branches.name', 'like', $like($search)))
-                        ->whereHas('deviceGroups.devices', function ($d) use ($deviceId, $search, $like) {
-                            $d->when($deviceId, fn($x) => $x->where('devices.id', $deviceId))
-                                ->when($search !== '', fn($x) => $x->where('devices.name', 'like', $like($search)));
+                        // Only filter by device matches if no specific branch is selected
+                        // When branchId is provided, always show that branch even if it has no matching devices
+                        ->when(!$branchId, function ($x) use ($deviceId, $search, $like) {
+                            $x->whereHas('deviceGroups.devices', function ($d) use ($deviceId, $search, $like) {
+                                $d->when($deviceId, fn($dx) => $dx->where('devices.id', $deviceId))
+                                    ->when($search !== '', fn($dx) => $dx->where('devices.name', 'like', $like($search)));
+                            });
                         });
                 },
-                'branches.deviceGroups' => function ($g) use ($deviceGroupId, $deviceId, $search, $like) {
+                'branches.deviceGroups' => function ($g) use ($branchId, $deviceGroupId, $deviceId, $search, $like) {
                     $g->select(['device_groups.id', 'device_groups.branch_id', 'device_groups.title'])
                         ->when($deviceGroupId, fn($x) => $x->whereKey($deviceGroupId))
                         ->when($search !== '', fn($x) => $x->where('device_groups.title', 'like', $like($search)))
-                        ->whereHas('devices', function ($d) use ($deviceId, $search, $like) {
-                            $d->when($deviceId, fn($x) => $x->where('devices.id', $deviceId))
-                                ->when($search !== '', fn($x) => $x->where('devices.name', 'like', $like($search)));
+                        // Only filter by device matches if no specific branch or device group is selected
+                        // When branchId or deviceGroupId is provided, always show those groups even if they have no matching devices
+                        ->when(!$branchId && !$deviceGroupId, function ($x) use ($deviceId, $search, $like) {
+                            $x->whereHas('devices', function ($d) use ($deviceId, $search, $like) {
+                                $d->when($deviceId, fn($dx) => $dx->where('devices.id', $deviceId))
+                                    ->when($search !== '', fn($dx) => $dx->where('devices.name', 'like', $like($search)));
+                            });
                         });
                 },
             ])
@@ -272,12 +277,18 @@ abstract class AbstractSidebarItemsController extends Controller
             },
         ]);
 
+        // Get filter parameters for transform
+        $deviceGroupId = request()->get('device_group_id');
+        $deviceId = request()->get('device_id');
+        $branchId = request()->get('branch_id');
+        $companyId = request()->get('company_id');
+
         // Keep your transform and open= true behavior
         $companies->setCollection(
-            $companies->getCollection()->transform(function ($company) use ($search, $filters) {
+            $companies->getCollection()->transform(function ($company) use ($search, $filters, $deviceGroupId, $deviceId, $branchId, $companyId) {
 
                 $branches = collect($company->branches ?? [])
-                    ->map(function ($branch) use ($search, $filters) {
+                    ->map(function ($branch) use ($search, $filters, $deviceGroupId, $deviceId, $branchId, $companyId) {
 
                         $groups = collect($branch->deviceGroups ?? [])
                             ->map(function ($dg) use ($search, $filters) {
@@ -300,6 +311,26 @@ abstract class AbstractSidebarItemsController extends Controller
                             })
                             ->filter(fn($g) => !empty($g) && !empty($g['id']) && isset($g['title']))
                             ->values();
+
+                        // Add ungrouped vehicles as a group option
+                        $ungroupedDevices = $this->getUngroupedDevicesForBranch($branch->id ?? null, $search, $filters);
+                        if ($ungroupedDevices->total() > 0) {
+                            $ungroupedGroup = [
+                                'id'     => null, // null represents ungrouped
+                                'title'  => trans('front.ungrouped'),
+                                'open'   => true,
+                                'count'  => $ungroupedDevices->total(),
+                                'active' => false,
+                                'next'   => route($this->nextRoute, [
+                                    'group_id' => null,
+                                    's'        => $search,
+                                    'filters'  => $filters,
+                                    'oPage'    => 1,
+                                ]),
+                                'items'  => $ungroupedDevices,
+                            ];
+                            $groups->push($ungroupedGroup);
+                        }
 
                         return [
                             'id'     => $branch->id ?? null,
@@ -390,12 +421,49 @@ abstract class AbstractSidebarItemsController extends Controller
         $q = $this->deviceModel
             ->select('devices.id', 'devices.name')
             ->join('user_device_pivot as udp', 'udp.device_id', '=', 'devices.id')
-            ->where('udp.group_id', $deviceGroupId);
+            ->where('udp.group_id', $deviceGroupId)
+            ->where('udp.user_id', $this->user->id);
 
         if ($search)  $q->search($search);
         if ($filters) $q->filter($filters);
 
         return $q;
+    }
+
+    /**
+     * Get ungrouped devices for a specific branch
+     * Ungrouped devices are those with group_id = 0 or null in user_device_pivot
+     */
+    protected function getUngroupedDevicesForBranch($branchId, $search, $filters)
+    {
+        $q = $this->deviceModel
+            ->select('devices.id', 'devices.name')
+            ->join('user_device_pivot as udp', 'udp.device_id', '=', 'devices.id')
+            ->where('udp.user_id', $this->user->id)
+            ->where(function($query) {
+                $query->whereNull('udp.group_id')
+                      ->orWhere('udp.group_id', 0);
+            });
+
+        // Filter by branch if provided - ungrouped devices can belong to a branch directly
+        if ($branchId) {
+            // Check if devices table has branch_id column
+            if (Schema::hasColumn('devices', 'branch_id')) {
+                $q->where('devices.branch_id', $branchId);
+            }
+        }
+
+        if ($search)  $q->search($search);
+        if ($filters) $q->filter($filters);
+
+        return $q->orderBy('devices.name')
+            ->paginate(self::LOAD_LIMIT, ['*'], 'oPage')
+            ->setPath(route($this->nextRoute))
+            ->appends([
+                'group_id' => null,
+                's'        => $search,
+                'filters'  => $filters,
+            ]);
     }
 
 }

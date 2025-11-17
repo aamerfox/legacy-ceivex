@@ -390,10 +390,9 @@
 
     /* Vehicle Status Counters Styling */
     .vehicle-status-counters-container {
-        padding: 1rem;
-        background-color: #f9f9f9;
-        border-top: 1px solid #ddd;
-        border-bottom: 1px solid #ddd;
+        padding: 0;
+        background-color: transparent;
+        border: none;
         margin-bottom: 0.5rem;
     }
 
@@ -401,67 +400,90 @@
         display: flex;
         flex-wrap: nowrap;
         gap: 0.5rem;
-        align-items: stretch;
-        overflow-x: auto;
+        align-items: center;
+        justify-content: flex-start;
+        overflow-x: hidden;
+        padding: 0.5rem 0;
     }
 
     .status-counter-box {
-        display: inline-flex;
+        display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: flex-start;
-        min-width: 70px;
-        width: 70px;
-        height: 80px;
-        background-color: #fff;
-        border: 2px solid #ddd;
-        border-radius: 6px;
+        min-width: 50px;
+        width: 50px;
+        padding: 0.4rem 0.15rem;
+        background-color: transparent;
+        border: none;
+        border-radius: 0;
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: all 0.3s ease;
         position: relative;
-        box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        box-shadow: none;
         flex-shrink: 0;
     }
 
     .status-counter-box:hover {
-        border-color: #999;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.15);
         transform: translateY(-2px);
     }
 
-    .status-counter-box .status-box-color {
-        width: 100%;
-        height: 25%;
-        border-radius: 4px 4px 0 0;
-        flex-shrink: 0;
+    .status-counter-box.active .status-icon-circle {
+        box-shadow: 0 0 0 2px rgba(51, 122, 183, 0.3);
     }
 
-    .status-counter-box .status-box-count {
+    .status-counter-box .status-icon-circle {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
         display: flex;
         align-items: center;
         justify-content: center;
-        height: 45%;
-        color: #333;
-        font-weight: 700;
-        font-size: 20px;
-        line-height: 1;
-        padding: 4px 0;
+        margin-bottom: 0.35rem;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        transition: all 0.3s ease;
+    }
+
+    .status-counter-box:hover .status-icon-circle {
+        transform: scale(1.05);
+        box-shadow: 0 3px 6px rgba(0,0,0,0.15);
+    }
+
+    .status-counter-box .status-icon-circle i {
+        color: #fff;
+        font-size: 14px;
+        text-shadow: 0 1px 2px rgba(0,0,0,0.2);
     }
 
     .status-counter-box .status-box-label {
         display: flex;
         align-items: center;
         justify-content: center;
-        height: 30%;
-        color: #666;
+        color: #333;
         font-weight: 500;
-        font-size: 10px;
-        line-height: 1.2;
+        font-size: 9px;
+        line-height: 1.1;
         text-align: center;
-        padding: 2px 4px;
+        margin-bottom: 0.2rem;
+        min-height: 18px;
         word-break: break-word;
         overflow: hidden;
         text-overflow: ellipsis;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+    }
+
+    .status-counter-box .status-box-count {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #337ab7;
+        font-weight: 700;
+        font-size: 13px;
+        line-height: 1;
+        padding: 0;
+        min-height: 16px;
     }
 
     /* Tooltip styling */
@@ -480,18 +502,33 @@
 
     /* Responsive adjustments */
     @media (max-width: 768px) {
+        .vehicle-status-counters {
+            gap: 0.4rem;
+        }
+
         .status-counter-box {
-            min-width: 60px;
-            width: 60px;
-            height: 75px;
+            min-width: 45px;
+            width: 45px;
+            padding: 0.35rem 0.1rem;
+        }
+
+        .status-counter-box .status-icon-circle {
+            width: 28px;
+            height: 28px;
+            margin-bottom: 0.3rem;
+        }
+
+        .status-counter-box .status-icon-circle i {
+            font-size: 12px;
         }
 
         .status-counter-box .status-box-count {
-            font-size: 18px;
+            font-size: 12px;
         }
 
         .status-counter-box .status-box-label {
-            font-size: 9px;
+            font-size: 8px;
+            min-height: 16px;
         }
     }
 
@@ -719,6 +756,32 @@
                     });
             }
 
+            // Update active state of status boxes when status filter changes
+            function updateStatusBoxesActiveState() {
+                var selectedStatuses = getSelectValue($status);
+                if (!Array.isArray(selectedStatuses)) {
+                    selectedStatuses = selectedStatuses ? [selectedStatuses] : [];
+                }
+                
+                $('.status-counter-box').each(function() {
+                    var $box = $(this);
+                    var statusValue = $box.data('status');
+                    
+                    // Remove active class
+                    $box.removeClass('active');
+                    
+                    // If no status selected or "all" is selected, highlight "all" box
+                    if (selectedStatuses.length === 0 || selectedStatuses.indexOf('all') > -1) {
+                        if (statusValue === 'all') {
+                            $box.addClass('active');
+                        }
+                    } else if (selectedStatuses.indexOf(statusValue) > -1) {
+                        // Highlight boxes that match selected statuses
+                        $box.addClass('active');
+                    }
+                });
+            }
+
             // Load status counters
             var statusCountsReq = null;
             function loadStatusCounters() {
@@ -732,6 +795,8 @@
                         if ($.fn.tooltip) {
                             $('#vehicle-status-counters [data-toggle="tooltip"]').tooltip();
                         }
+                        // Update active state after loading
+                        setTimeout(updateStatusBoxesActiveState, 100);
                     })
                     .fail(function(xhr){
                         console.error('Status counts load failed', xhr.status);
@@ -763,13 +828,61 @@
                 loadStatusCounters();
             });
 
+            // Helper function to clear select value (works with both Select2 and Bootstrap Select)
+            function clearSelectValue($el) {
+                if (!$el.length) return;
+                
+                $el.val(null);
+                
+                // Trigger appropriate refresh based on what's initialized
+                if ($el.data('selectpicker')) {
+                    $el.selectpicker('refresh');
+                } else if ($el.data('select2')) {
+                    $el.trigger('change.select2');
+                } else {
+                    $el.trigger('change');
+                }
+            }
+
+            // Helper function to reset dependent filters based on selected filter
+            function resetDependentFilters(selectedFilter) {
+                switch(selectedFilter) {
+                    case 'company':
+                        // When company is selected, reset branch, group, and device
+                        clearSelectValue($branch);
+                        clearSelectValue($group);
+                        clearSelectValue($device);
+                        break;
+                    case 'branch':
+                        // When branch is selected, reset group and device
+                        clearSelectValue($group);
+                        clearSelectValue($device);
+                        break;
+                    case 'group':
+                        // When group is selected, reset device
+                        clearSelectValue($device);
+                        break;
+                    case 'device':
+                        // When device is selected, don't reset anything
+                        // The backend will show the full path
+                        break;
+                }
+            }
+
             // Helper function to attach change event (works with both Select2 and Bootstrap Select)
             function attachFilterChange($el, callback, filterName) {
                 if (!$el.length) return;
                 
-                // Wrap callback with logging
+                // Wrap callback with logging and cascading reset
                 var wrappedCallback = function(e) {
-                    console.log('Filter changed:', filterName, 'Value:', getSelectValue($el));
+                    var value = getSelectValue($el);
+                    console.log('Filter changed:', filterName, 'Value:', value);
+                    
+                    // Only reset if a value is actually selected (not cleared)
+                    if (value && value !== '' && value !== null) {
+                        resetDependentFilters(filterName);
+                    }
+                    
                     callback.call(this, e);
                 };
                 
@@ -830,6 +943,64 @@
                     $('#vehicle-status-counters [data-toggle="tooltip"]').tooltip();
                 }
             }, 100);
+
+            // Handle status counter box clicks
+            $(document).on('click', '.status-counter-box', function() {
+                var $box = $(this);
+                var statusValue = $box.data('status');
+                
+                // Remove active class from all boxes
+                $('.status-counter-box').removeClass('active');
+                
+                // If "all" is clicked, clear status filter
+                if (statusValue === 'all') {
+                    $status.val(null);
+                    if ($status.data('select2')) {
+                        $status.trigger('change.select2');
+                    } else if ($status.data('selectpicker')) {
+                        $status.selectpicker('refresh');
+                        $status.trigger('changed.bs.select');
+                    } else {
+                        $status.trigger('change');
+                    }
+                } else {
+                    // Set the status filter to the clicked status
+                    var currentValues = $status.val() || [];
+                    if (!Array.isArray(currentValues)) {
+                        currentValues = [currentValues];
+                    }
+                    
+                    // Toggle: if already selected, remove it; otherwise add it
+                    var index = currentValues.indexOf(statusValue);
+                    if (index > -1) {
+                        currentValues.splice(index, 1);
+                    } else {
+                        currentValues.push(statusValue);
+                    }
+                    
+                    // Remove 'all' if present
+                    currentValues = currentValues.filter(function(v) { return v !== 'all'; });
+                    
+                    $status.val(currentValues.length > 0 ? currentValues : null);
+                    
+                    if ($status.data('select2')) {
+                        $status.trigger('change.select2');
+                    } else if ($status.data('selectpicker')) {
+                        $status.selectpicker('refresh');
+                        $status.trigger('changed.bs.select');
+                    } else {
+                        $status.trigger('change');
+                    }
+                }
+            });
+
+            // Update active state when status filter changes
+            $status.on('change select2:select select2:unselect select2:clear changed.bs.select', function() {
+                setTimeout(updateStatusBoxesActiveState, 50);
+            });
+
+            // Initial update of active state
+            setTimeout(updateStatusBoxesActiveState, 200);
 
             // Helper function to set select value (works with both Select2 and Bootstrap Select)
             function setSelectValue($el, value) {

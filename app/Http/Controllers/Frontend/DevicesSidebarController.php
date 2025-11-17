@@ -120,36 +120,51 @@ class DevicesSidebarController extends AbstractSidebarItemsController
     {
         $query = $this->getFilteredDevicesQuery();
         
+        // Get total count for "all" status
+        $totalCount = (clone $query)->count();
+        
         $statusCounts = [
+            [
+                'status' => 'all',
+                'label' => trans('front.all'),
+                'count' => $totalCount,
+                'color' => '#337ab7', // Blue (primary color for "all")
+                'icon' => 'fa-list',
+            ],
             [
                 'status' => Device::STATUS_MOVE,
                 'label' => trans('front.moving'),
                 'count' => (clone $query)->move()->count(),
                 'color' => '#5cb85c', // Green
+                'icon' => 'fa-car',
             ],
             [
                 'status' => Device::STATUS_IDLE,
                 'label' => trans('front.idle'),
                 'count' => (clone $query)->idle()->count(),
                 'color' => '#f0ad4e', // Yellow
+                'icon' => 'fa-pause-circle',
             ],
             [
                 'status' => Device::STATUS_STOP,
                 'label' => trans('front.stop'),
                 'count' => (clone $query)->park()->count(),
                 'color' => '#d9534f', // Red
+                'icon' => 'fa-stop-circle',
             ],
             [
                 'status' => Device::STATUS_INACTIVE,
                 'label' => trans('front.inactive'),
                 'count' => (clone $query)->inactive()->count(),
                 'color' => '#5bc0de', // Blue
+                'icon' => 'fa-power-off',
             ],
             [
                 'status' => Device::STATUS_NEVER_CONNECTED,
                 'label' => trans('front.never_connected'),
                 'count' => (clone $query)->neverConnected()->count(),
                 'color' => '#999', // Gray
+                'icon' => 'fa-unlink',
             ],
         ];
 

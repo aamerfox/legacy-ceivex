@@ -1,7 +1,7 @@
 @php
     $cid = fn($c) => "company-{$c}";
     $bid = fn($c,$b) => "branch-{$c}-{$b}";
-    $gid = fn($c,$b,$g) => "device-group-{$c}-{$b}-{$g}";
+    $gid = fn($c,$b,$g) => "device-group-{$c}-{$b}-" . ($g ?? 'ungrouped');
 
     $companyItems = ($companies instanceof \Illuminate\Pagination\AbstractPaginator)
         ? $companies->items()
@@ -103,8 +103,12 @@
                                                 $groupAct   = (bool)($group['active'] ?? false);
                                                 $groupNext  = $group['next'] ?? null;
                                                 $groupItems = $group['items'] ?? null;
+                                                $isUngrouped = ($groupId === null);
                                             @endphp
-                                            @continue(!$groupId)
+                                            {{-- Allow null group_id for ungrouped vehicles --}}
+                                            @if (!$isUngrouped && !$groupId)
+                                                @continue
+                                            @endif
 
                                             {{-- GROUP (shift further right) --}}
                                             <div class="group indent-lvl3" data-toggle="multiCheckbox">
@@ -116,15 +120,17 @@
 
                                                     <div class="group-title {{ $groupOpen ? '' : 'collapsed' }}"
                                                          data-toggle="collapse"
-                                                         data-target="#{{ $gid($companyId,$branchId,$groupId) }}"
+                                                         data-target="#{{ $gid($companyId,$branchId,$groupId ?? 'ungrouped') }}"
                                                          data-parent="#objects_tab"
                                                          aria-expanded="{{ $groupOpen ? 'true' : 'false' }}"
-                                                         aria-controls="{{ $gid($companyId,$branchId,$groupId) }}">
+                                                         aria-controls="{{ $gid($companyId,$branchId,$groupId ?? 'ungrouped') }}">
                                                         {{ $groupTitle }} <span class="count">{{ $groupCount }}</span>
                                                     </div>
 
                                                     <div class="btn-group">
-                                                        @if ($groupId)
+                                                        @if ($isUngrouped)
+                                                            {{-- No options for ungrouped vehicles --}}
+                                                        @elseif ($groupId)
                                                             <i class="btn icon options"
                                                                data-url="{{ route('devices_groups.edit', $groupId) }}"
                                                                data-modal="devices_groups_edit"></i>
@@ -136,9 +142,9 @@
                                                     </div>
                                                 </div>
 
-                                                <div id="{{ $gid($companyId,$branchId,$groupId) }}"
+                                                <div id="{{ $gid($companyId,$branchId,$groupId ?? 'ungrouped') }}"
                                                      class="group-collapse collapse {{ $groupOpen ? 'in' : '' }}"
-                                                     data-id="{{ $groupId }}"
+                                                     data-id="{{ $groupId ?? 'ungrouped' }}"
                                                      role="tabpanel"
                                                      aria-expanded="{{ $groupOpen ? 'true' : 'false' }}">
                                                     <div class="group-body">
