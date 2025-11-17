@@ -259,6 +259,8 @@
 
     .bootstrap-select .dropdown-menu.inner {
         z-index: 999999 !important;
+        max-height: 100px;
+        overflow-y: auto;
     }
 
     .status-filter-select + .select2-container .select2-selection {
@@ -373,6 +375,13 @@
         padding: 8px 12px;
         display: flex;
         align-items: center;
+    }
+
+    /* Limit dropdown height and enable scrolling */
+    .select2-dropdown,
+    .select2-results__options {
+        max-height: 260px !important;
+        overflow-y: auto !important;
     }
 
     .select2-results__option[data-status]:hover {

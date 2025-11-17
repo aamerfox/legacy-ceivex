@@ -38,21 +38,17 @@
                         .ts-meta { font-size:12px; color:#666; }
                         .ts-subtable { background:#fafafa; }
                         
+                        /* Completely disable all hover effects - override Bootstrap table-hover */
+                        #trip-summary-table.table-hover tbody tr:hover,
+                        #trip-summary-table tbody tr:hover {
+                            background-color: transparent !important;
+                        }
+                        
                         /* Device row styling */
                         .device-summary-row { 
                             cursor: pointer; 
                             transition: all 0.2s ease;
                             color: #333;
-                        }
-                        
-                        /* Hover effect - lighter orange background */
-                        .device-summary-row:hover { 
-                            background-color: #fff3e0 !important;
-                        }
-                        
-                        /* Ensure text is visible on hover */
-                        .device-summary-row:hover td {
-                            color: #000 !important;
                         }
                         
                         /* Expanded state - darker orange */
@@ -92,19 +88,32 @@
                             text-decoration: underline;
                         }
                         
-                        .device-summary-row:hover a {
-                            color: #0056b3;
-                        }
                         
                         .trips-detail-row { display: none; }
                         
-                        /* Trip detail rows styling */
-                        .ts-subtable tbody tr {
-                            transition: background-color 0.2s ease;
+                        /* Disable all hover effects on main table rows */
+                        #trip-summary-table tbody tr:hover {
+                            background-color: inherit !important;
                         }
                         
+                        /* Disable hover on cells, but preserve inline background colors */
+                        #trip-summary-table tbody tr:hover td:not([style*="background-color"]) {
+                            background-color: inherit !important;
+                        }
+                        
+                        /* Trip detail rows styling - no hover effects */
+                        .ts-subtable tbody tr {
+                            transition: none;
+                        }
+                        
+                        /* Disable hover effects on nested trip detail rows */
                         .ts-subtable tbody tr:hover {
-                            background-color: #f5f5f5 !important;
+                            background-color: inherit !important;
+                        }
+                        
+                        /* Disable hover on cells in nested table, but preserve inline background colors */
+                        .ts-subtable tbody tr:hover td:not([style*="background-color"]) {
+                            background-color: inherit !important;
                         }
                         
                         /* Ensure colored cells in trip rows have good contrast */
@@ -125,16 +134,13 @@
                             color: #000;
                         }
                         
-                        .ts-subtable tbody tr:hover a {
-                            color: #000;
-                        }
                         
                         .total-summary-row { background-color: #e8f4f8 !important; font-weight: bold; }
                         .loading-spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #f3f3f3; border-top: 2px solid #3498db; border-radius: 50%; animation: spin 1s linear infinite; }
                         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
                     </style>
 
-                    <table class="table table-hover table-bordered ts-table" id="trip-summary-table">
+                    <table class="table table-bordered ts-table" id="trip-summary-table">
                             <thead>
                             <tr class="info">
                                 <th style="width:30px;"></th>
