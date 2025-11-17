@@ -520,7 +520,7 @@
                             
                             if (response.status === 1 && response.trips && Array.isArray(response.trips)) {
                                 // Render trips
-                                renderTrips(tbody, response.trips);
+                                renderTrips(tbody, response.trips, deviceId);
                                 
                                 // Hide loading, show content
                                 if (loadingDiv) loadingDiv.style.display = 'none';
@@ -584,7 +584,7 @@
                 icon.classList.remove('expanded');
             }
 
-            function renderTrips(tbody, trips) {
+            function renderTrips(tbody, trips, deviceId) {
                 if (!tbody) return;
                 
                 var html = '';
@@ -658,7 +658,26 @@
                     html += '<td class="text-center">' + (parseInt(t.over_speed || 0)) + '</td>';
                     html += '<td class="text-center">' + (parseInt(t.alerts || 0)) + '</td>';
                     html += '<td>';
-                    if (sp && typeof sp === 'string' && sp.length > 0) {
+                    // Check if we have raw time values for trip history
+                    if (t.start_time_raw && t.end_time_raw && deviceId) {
+                        html += '<a href="javascript:void(0);" class="trip-history-link" ' +
+                            'data-device-id="' + encodeURIComponent(deviceId) + '" ' +
+                            'data-start-time="' + encodeURIComponent(t.start_time_raw) + '" ' +
+                            'data-end-time="' + encodeURIComponent(t.end_time_raw) + '" ' +
+                            'data-trip-data=\'' + JSON.stringify({
+                                start_time: t.start_time,
+                                end_time: t.end_time,
+                                start_location: t.start_location,
+                                end_location: t.end_location,
+                                distance: t.distance,
+                                duration: t.running,
+                                speed_avg: t.speed_avg,
+                                speed_max: t.speed_max
+                            }).replace(/'/g, "&#39;") + '\' ' +
+                            'onclick="return false;" ' +
+                            'title="{{ trans("front.show_path") }}">' +
+                            '<i class="fa fa-map-marker" style="color:green; cursor:pointer;"></i></a>';
+                    } else if (sp && typeof sp === 'string' && sp.length > 0) {
                         html += '<a href="' + sp + '" target="_blank" title="{{ trans("front.show_path") }}"><i class="fa fa-link" style="color:green;"></i></a>';
                     } else {
                         html += '-';
@@ -668,7 +687,250 @@
                 }
                 
                 tbody.innerHTML = html;
+                
+                // Attach click handlers to trip history links
+                var links = tbody.querySelectorAll('.trip-history-link');
+                for (var j = 0; j < links.length; j++) {
+                    links[j].addEventListener('click', function(e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        openTripHistoryModal(this);
+                        return false;
+                    });
+                }
             }
+            
+            // Trip History Modal Functions
+            var tripHistoryMap = null;
+            var tripHistoryMarkers = [];
+            var tripHistoryPolyline = null;
+
+            function openTripHistoryModal(linkElement) {
+                var deviceId = linkElement.getAttribute('data-device-id');
+                var startTime = linkElement.getAttribute('data-start-time');
+                var endTime = linkElement.getAttribute('data-end-time');
+                var tripDataStr = linkElement.getAttribute('data-trip-data');
+                
+                if (!deviceId || !startTime || !endTime) {
+                    alert('{{ trans("front.error_loading_data") }}');
+                    return false;
+                }
+                
+                var tripData = {};
+                try {
+                    tripData = JSON.parse(tripDataStr.replace(/&#39;/g, "'"));
+                } catch (e) {
+                    console.error('Error parsing trip data:', e);
+                }
+                
+                // Show modal on the same page (no navigation) - opens as overlay on current page
+                $('#trip-history-modal').modal({
+                    backdrop: true,
+                    keyboard: true,
+                    show: true
+                });
+                
+                // Update modal title and summary
+                $('#trip-history-title').text('{{ trans("front.trip_history") }}');
+                updateTripSummary(tripData);
+                
+                // Show loading state
+                $('#trip-history-map-container').html('<div style="text-align: center; padding: 50px;"><div class="loading-spinner"></div><p>{{ trans("front.loading") }}...</p></div>');
+                
+                // Fetch trip history data
+                fetchTripHistoryData(deviceId, startTime, endTime);
+                
+                return false;
+            }
+
+            function updateTripSummary(tripData) {
+                var summaryHtml = '<div class="row">';
+                summaryHtml += '<div class="col-md-6"><strong>{{ trans("front.start_time") }}:</strong> ' + (tripData.start_time || '-') + '</div>';
+                summaryHtml += '<div class="col-md-6"><strong>{{ trans("front.end_time") }}:</strong> ' + (tripData.end_time || '-') + '</div>';
+                summaryHtml += '</div><div class="row" style="margin-top: 10px;">';
+                summaryHtml += '<div class="col-md-6"><strong>{{ trans("front.start_location") }}:</strong> ' + (tripData.start_location || '-') + '</div>';
+                summaryHtml += '<div class="col-md-6"><strong>{{ trans("front.end_location") }}:</strong> ' + (tripData.end_location || '-') + '</div>';
+                summaryHtml += '</div><div class="row" style="margin-top: 10px;">';
+                summaryHtml += '<div class="col-md-3"><strong>{{ trans("front.distance") }}:</strong> ' + (tripData.distance || '-') + '</div>';
+                summaryHtml += '<div class="col-md-3"><strong>{{ trans("front.running") }}:</strong> ' + (tripData.duration || '-') + '</div>';
+                summaryHtml += '<div class="col-md-3"><strong>{{ trans("front.speed") }} AVG:</strong> ' + (tripData.speed_avg || '-') + '</div>';
+                summaryHtml += '<div class="col-md-3"><strong>{{ trans("front.speed") }} MAX:</strong> ' + (tripData.speed_max || '-') + '</div>';
+                summaryHtml += '</div>';
+                
+                $('#trip-history-summary').html(summaryHtml);
+            }
+
+            function fetchTripHistoryData(deviceId, startTime, endTime) {
+                var xhr = new XMLHttpRequest();
+                xhr.open('POST', '{{ route("reports.trip_history") }}', true);
+                xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+                xhr.setRequestHeader('X-CSRF-TOKEN', csrfToken);
+                
+                xhr.onload = function() {
+                    if (xhr.status === 200) {
+                        try {
+                            var response = JSON.parse(xhr.responseText);
+                            
+                            if (response.status === 1 && response.positions && Array.isArray(response.positions)) {
+                                // Update summary with metadata if available
+                                if (response.trip_metadata) {
+                                    updateTripSummary(response.trip_metadata);
+                                }
+                                
+                                // Initialize map and render route
+                                initTripHistoryMap(response.positions, response.trip_metadata);
+                            } else {
+                                $('#trip-history-map-container').html('<div style="text-align: center; padding: 50px; color: red;">{{ trans("front.no_data_found") }}</div>');
+                            }
+                        } catch (e) {
+                            console.error('Error parsing response:', e);
+                            $('#trip-history-map-container').html('<div style="text-align: center; padding: 50px; color: red;">{{ trans("front.error_loading_data") }}</div>');
+                        }
+                    } else {
+                        $('#trip-history-map-container').html('<div style="text-align: center; padding: 50px; color: red;">{{ trans("front.error_loading_data") }}</div>');
+                    }
+                };
+                
+                xhr.onerror = function() {
+                    $('#trip-history-map-container').html('<div style="text-align: center; padding: 50px; color: red;">{{ trans("front.error_loading_data") }}</div>');
+                };
+                
+                var params = 'device_id=' + encodeURIComponent(deviceId) +
+                    '&start_time=' + encodeURIComponent(startTime) +
+                    '&end_time=' + encodeURIComponent(endTime);
+                
+                xhr.send(params);
+            }
+
+            function initTripHistoryMap(positions, tripMetadata) {
+                // Clear existing map if any
+                if (tripHistoryMap) {
+                    tripHistoryMap.remove();
+                    tripHistoryMap = null;
+                }
+                
+                // Clear markers and polyline
+                tripHistoryMarkers = [];
+                tripHistoryPolyline = null;
+                
+                if (!positions || positions.length === 0) {
+                    $('#trip-history-map-container').html('<div style="text-align: center; padding: 50px;">{{ trans("front.no_data_found") }}</div>');
+                    return;
+                }
+                
+                // Create map container
+                var mapContainerId = 'trip-history-map-' + Date.now();
+                $('#trip-history-map-container').html('<div id="' + mapContainerId + '" style="width: 100%; height: 500px;"></div>');
+                
+                // Initialize Leaflet map
+                tripHistoryMap = L.map(mapContainerId, {
+                    zoomControl: true,
+                    attributionControl: true
+                });
+                
+                // Use MapTiles system to add current map provider
+                if (typeof app !== 'undefined' && app.maps) {
+                    app.maps.init(tripHistoryMap);
+                } else {
+                    // Fallback to OpenStreetMap if app.maps is not available
+                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                        maxZoom: 18,
+                        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                    }).addTo(tripHistoryMap);
+                }
+                
+                // Create polyline from positions
+                var latlngs = [];
+                for (var i = 0; i < positions.length; i++) {
+                    if (positions[i].lat && positions[i].lng) {
+                        latlngs.push([positions[i].lat, positions[i].lng]);
+                    }
+                }
+                
+                if (latlngs.length > 0) {
+                    // Create polyline
+                    tripHistoryPolyline = L.polyline(latlngs, {
+                        color: '#3388ff',
+                        weight: 4,
+                        opacity: 0.8
+                    }).addTo(tripHistoryMap);
+                    
+                    // Add start marker (green)
+                    var startLatLng = null;
+                    if (tripMetadata && tripMetadata.start_lat && tripMetadata.start_lng) {
+                        startLatLng = [tripMetadata.start_lat, tripMetadata.start_lng];
+                    } else if (latlngs.length > 0) {
+                        startLatLng = latlngs[0];
+                    }
+                    
+                    if (startLatLng) {
+                        var startMarker = L.marker(startLatLng, {
+                            icon: L.divIcon({
+                                className: 'trip-start-marker',
+                                html: '<div style="background-color: #00FF00; width: 20px; height: 20px; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3);"></div>',
+                                iconSize: [20, 20],
+                                iconAnchor: [10, 10]
+                            })
+                        }).addTo(tripHistoryMap);
+                        
+                        var startPopup = '<strong>{{ trans("front.start_location") }}</strong>';
+                        if (tripMetadata && tripMetadata.start_location) {
+                            startPopup += '<br>' + tripMetadata.start_location;
+                        }
+                        if (tripMetadata && tripMetadata.start_time) {
+                            startPopup += '<br><small>' + tripMetadata.start_time + '</small>';
+                        }
+                        startMarker.bindPopup(startPopup);
+                        tripHistoryMarkers.push(startMarker);
+                    }
+                    
+                    // Add end marker (red)
+                    var endLatLng = null;
+                    if (tripMetadata && tripMetadata.end_lat && tripMetadata.end_lng) {
+                        endLatLng = [tripMetadata.end_lat, tripMetadata.end_lng];
+                    } else if (latlngs.length > 0) {
+                        endLatLng = latlngs[latlngs.length - 1];
+                    }
+                    
+                    if (endLatLng) {
+                        var endMarker = L.marker(endLatLng, {
+                            icon: L.divIcon({
+                                className: 'trip-end-marker',
+                                html: '<div style="background-color: #FF0000; width: 20px; height: 20px; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3);"></div>',
+                                iconSize: [20, 20],
+                                iconAnchor: [10, 10]
+                            })
+                        }).addTo(tripHistoryMap);
+                        
+                        var endPopup = '<strong>{{ trans("front.end_location") }}</strong>';
+                        if (tripMetadata && tripMetadata.end_location) {
+                            endPopup += '<br>' + tripMetadata.end_location;
+                        }
+                        if (tripMetadata && tripMetadata.end_time) {
+                            endPopup += '<br><small>' + tripMetadata.end_time + '</small>';
+                        }
+                        endMarker.bindPopup(endPopup);
+                        tripHistoryMarkers.push(endMarker);
+                    }
+                    
+                    // Fit map to show entire route
+                    tripHistoryMap.fitBounds(tripHistoryPolyline.getBounds(), {
+                        padding: [50, 50]
+                    });
+                } else {
+                    $('#trip-history-map-container').html('<div style="text-align: center; padding: 50px;">{{ trans("front.no_data_found") }}</div>');
+                }
+            }
+            
+            // Clean up map when modal is closed
+            $('#trip-history-modal').on('hidden.bs.modal', function() {
+                if (tripHistoryMap) {
+                    tripHistoryMap.remove();
+                    tripHistoryMap = null;
+                }
+                tripHistoryMarkers = [];
+                tripHistoryPolyline = null;
+            });
             
             // Initialize when DOM is ready
             if (document.readyState === 'loading') {
@@ -678,4 +940,29 @@
             }
         })();
     </script>
+
+    {{-- Trip History Modal --}}
+    <div class="modal fade" id="trip-history-modal" tabindex="-1" role="dialog">
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                    <h4 class="modal-title" id="trip-history-title">{{ trans('front.trip_history') }}</h4>
+                </div>
+                <div class="modal-body">
+                    <div id="trip-history-summary" style="margin-bottom: 15px; padding: 15px; background-color: #f5f5f5; border-radius: 4px;">
+                        {{-- Trip summary will be populated here --}}
+                    </div>
+                    <div id="trip-history-map-container" style="width: 100%; height: 500px;">
+                        {{-- Map will be rendered here --}}
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-default" data-dismiss="modal">{{ trans('global.close') }}</button>
+                </div>
+            </div>
+        </div>
+    </div>
 @endsection

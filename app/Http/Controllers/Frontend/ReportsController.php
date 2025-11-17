@@ -255,4 +255,60 @@ class ReportsController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Get trip history data for a specific trip (AJAX endpoint)
+     */
+    public function getTripHistory(ReportManager $reportManager)
+    {
+        try {
+            $deviceId = request()->get('device_id');
+            $startTime = request()->get('start_time');
+            $endTime = request()->get('end_time');
+
+            if (!$deviceId) {
+                return response()->json([
+                    'status' => 0,
+                    'message' => 'Device ID is required',
+                    'positions' => [],
+                    'trip_metadata' => null
+                ], 400);
+            }
+
+            if (!$startTime || !$endTime) {
+                return response()->json([
+                    'status' => 0,
+                    'message' => 'Start time and end time are required',
+                    'positions' => [],
+                    'trip_metadata' => null
+                ], 400);
+            }
+
+            // Get report instance
+            $report = $reportManager
+                ->setUser($this->user)
+                ->getType(101); // Trip Summary Report type ID
+
+            // Get trip history data
+            $result = $report->getTripHistoryData($deviceId, $startTime, $endTime);
+
+            return response()->json($result);
+        } catch (\Exception $e) {
+            \Log::error('Get trip history error: ' . $e->getMessage(), [
+                'trace' => $e->getTraceAsString(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'device_id' => $deviceId ?? null,
+                'start_time' => $startTime ?? null,
+                'end_time' => $endTime ?? null,
+            ]);
+
+            return response()->json([
+                'status' => 0,
+                'message' => $e->getMessage(),
+                'positions' => [],
+                'trip_metadata' => null
+            ], 500);
+        }
+    }
 }

@@ -43,7 +43,7 @@ A trip **starts** when:
 - Start time (`start_time`)
 - Start location (`start_location`)
 - Start odometer reading (`start_odometer`)
-- Start coordinates (`start_coordinate`)
+- Start coordinates (`start_coordinate`) - *Note: Coordinates are captured but not displayed in the report view; only locations are shown*
 
 ### Trip End
 A trip **ends** when:
@@ -55,7 +55,7 @@ A trip **ends** when:
 - End time (`end_time`)
 - End location (`end_location`)
 - End odometer reading (`end_odometer`)
-- End coordinates (`end_coordinate`)
+- End coordinates (`end_coordinate`) - *Note: Coordinates are captured but not displayed in the report view; only locations are shown*
 
 ### Movement Detection
 - The system monitors the `moving` property of each position
@@ -207,7 +207,7 @@ The report displays:
 
 ### Trip Details (Expandable)
 When a device row is expanded, individual trips are displayed showing:
-- Start/End times and locations
+- Start/End times and locations (coordinates are not displayed, only location addresses)
 - Distance and odometer readings
 - Status breakdown (Running, Idle, Stop, Inactive)
 - Speed statistics
@@ -253,6 +253,7 @@ When a device row is expanded, individual trips are displayed showing:
 - ✅ **Start**: When device begins moving (`position->moving = true`)
 - ✅ **End**: When device stops moving (`position->moving = false`)
 - ✅ Start/end positions capture time, location, coordinates, and odometer
+- ✅ Report view displays locations instead of coordinates for better readability
 
 ### Trip Status
 - ✅ Determined by analyzing group statistics
