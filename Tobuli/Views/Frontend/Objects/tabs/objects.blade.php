@@ -530,6 +530,32 @@
     /* Accordion container must not hide dropdown */
     #objects-filters-collapse {
         overflow: visible !important;
+        /* Optimize collapse animation performance */
+        will-change: height;
+        transform: translateZ(0);
+        backface-visibility: hidden;
+    }
+    
+    /* Optimize panel body during transitions */
+    #objects-filters-collapse.collapsing .panel-body {
+        will-change: height;
+        transform: translateZ(0);
+    }
+    
+    /* Close Select2 dropdowns during collapse to prevent lag */
+    #objects-filters-collapse.collapsing .select2-container--open {
+        display: none !important;
+    }
+    
+    /* Optimize collapse transition speed */
+    #objects-filters-collapse.collapsing {
+        transition: height 0.25s ease;
+    }
+    
+    /* Optimize Select2 dropdown positioning */
+    .select2-dropdown-optimized {
+        will-change: transform;
+        transform: translateZ(0);
     }
 
 
@@ -658,6 +684,62 @@
         $(function(){
             var $collapse = $('#objects-filters-collapse');
             var $form     = $('#objects-filters-form');
+            var $btn      = $('#objects-filters-toggle-btn');
+            var $title    = $('#objects-filters-toggle');
+            
+            // Helper function to check if collapse is open
+            function isOpen() {
+                return $collapse.hasClass('in') || $collapse.hasClass('show');
+            }
+            
+            // Sync chevron icon with collapse state
+            function syncIcon() {
+                var open = isOpen();
+                $btn.attr('aria-expanded', open ? 'true' : 'false');
+                $btn.find('i')
+                    .removeClass('fa-chevron-down fa-chevron-up')
+                    .addClass(open ? 'fa-chevron-up' : 'fa-chevron-down');
+                if ($title.length) {
+                    $title.attr('aria-expanded', open ? 'true' : 'false');
+                }
+            }
+            
+            // Close all Select2 dropdowns before collapse starts to prevent lag
+            function closeSelect2Dropdowns() {
+                // Close all Select2 dropdowns inside the collapse
+                $collapse.find('.select2-container--open').each(function() {
+                    var $select2 = $(this);
+                    var $select = $select2.prev('select');
+                    if ($select.length && $select.data('select2')) {
+                        $select.select2('close');
+                    }
+                });
+            }
+            
+            // Track collapse state to prevent Select2 recalculations
+            var isCollapsing = false;
+            
+            // Handle collapse events
+            $collapse.on('show.bs.collapse', function() {
+                // Close Select2 dropdowns before expanding to prevent lag
+                isCollapsing = true;
+                closeSelect2Dropdowns();
+            });
+            
+            $collapse.on('hide.bs.collapse', function() {
+                // Close Select2 dropdowns before collapsing to prevent lag
+                isCollapsing = true;
+                closeSelect2Dropdowns();
+            });
+            
+            $collapse.on('shown.bs.collapse hidden.bs.collapse', function() {
+                // Sync icon after animation completes
+                isCollapsing = false;
+                syncIcon();
+            });
+            
+            // Initial icon sync
+            syncIcon();
 
             var $company  = $('#filter_company');
             var $branch   = $('#filter_branch');
@@ -1059,6 +1141,13 @@
                         placeholder: $el.attr('placeholder') || '',
                         allowClear: true
                     });
+                    
+                    // Close dropdown if collapse starts
+                    $el.on('select2:open', function() {
+                        if (isCollapsing) {
+                            $el.select2('close');
+                        }
+                    });
                 });
 
                 // Enhanced initialization for status filter
@@ -1072,6 +1161,8 @@
                         allowClear: true,
                         closeOnSelect: false,
                         minimumResultsForSearch: 0, // Always show search box
+                        // Optimize dropdown positioning
+                        dropdownCssClass: 'select2-dropdown-optimized',
                         matcher: function(params, data) {
                             // If there is no search term, return all data
                             if ($.trim(params.term) === '') {
@@ -1120,6 +1211,13 @@
                         },
                         escapeMarkup: function(markup) {
                             return markup;
+                        }
+                    });
+                    
+                    // Close dropdown if collapse starts
+                    $status.on('select2:open', function() {
+                        if (isCollapsing) {
+                            $status.select2('close');
                         }
                     });
 
