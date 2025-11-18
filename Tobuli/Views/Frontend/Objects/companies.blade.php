@@ -6,6 +6,10 @@
     $companyItems = ($companies instanceof \Illuminate\Pagination\AbstractPaginator)
         ? $companies->items()
         : ($companies ?? []);
+    
+    // Check if first item is ungrouped entry
+    $firstItem = !empty($companyItems) ? reset($companyItems) : null;
+    $isUngroupedFirst = $firstItem && isset($firstItem['id']) && $firstItem['id'] === 'ungrouped';
 @endphp
 
 {{-- RTL/LTR-aware indentation only (no visual changes otherwise) --}}
@@ -16,6 +20,53 @@
     .indent-lvl4 { margin-inline-start: 1.75rem; }
 </style>
 
+{{-- UNGROUPED ENTRY (top-level, before companies) --}}
+@if ($isUngroupedFirst)
+    @php
+        $ungroupedId = $firstItem['id'] ?? 'ungrouped';
+        $ungroupedTitle = $firstItem['title'] ?? trans('front.ungrouped');
+        $ungroupedOpen = (bool)($firstItem['open'] ?? false);
+        $ungroupedCount = (int)($firstItem['count'] ?? 0);
+        $ungroupedAct = (bool)($firstItem['active'] ?? false);
+        $ungroupedItems = $firstItem['items'] ?? null;
+    @endphp
+    
+    <div class="group indent-lvl1" data-toggle="multiCheckbox">
+        <div class="group-heading">
+            <div class="checkbox">
+                {!! Form::checkbox(null, $ungroupedId, $ungroupedAct, ['data-toggle' => 'checkbox']) !!}
+                <label></label>
+            </div>
+
+            <div class="group-title {{ $ungroupedOpen ? '' : 'collapsed' }}"
+                 data-toggle="collapse"
+                 data-target="#{{ $cid($ungroupedId) }}"
+                 data-parent="#objects_tab"
+                 aria-expanded="{{ $ungroupedOpen ? 'true' : 'false' }}"
+                 aria-controls="{{ $cid($ungroupedId) }}">
+                {{ $ungroupedTitle }} <span class="count">{{ $ungroupedCount }}</span>
+            </div>
+
+            <div class="btn-group"></div>
+        </div>
+
+        <div id="{{ $cid($ungroupedId) }}"
+             class="group-collapse collapse {{ $ungroupedOpen ? 'in' : '' }}"
+             data-id="{{ $ungroupedId }}"
+             role="tabpanel"
+             aria-expanded="{{ $ungroupedOpen ? 'true' : 'false' }}">
+            <div class="group-body">
+                @if ($ungroupedOpen && $ungroupedItems)
+                    {{-- ITEMS (direct display, no branches/groups) --}}
+                    <div class="indent-lvl2">
+                        @include('front::Objects.items', ['items' => $ungroupedItems])
+                    </div>
+                @endif
+            </div>
+        </div>
+    </div>
+@endif
+
 @forelse ($companyItems as $company)
     @php
         $companyId    = $company['id']    ?? null;
@@ -25,6 +76,10 @@
         $companyAct   = (bool)($company['active'] ?? false);
         $branches     = $company['branches'] ?? [];
     @endphp
+    {{-- Skip ungrouped entry as it's already displayed above --}}
+    @if ($companyId === 'ungrouped')
+        @continue
+    @endif
     @continue(!$companyId)
 
     {{-- COMPANY --}}

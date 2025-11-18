@@ -283,6 +283,31 @@ abstract class AbstractSidebarItemsController extends Controller
         $branchId = request()->get('branch_id');
         $companyId = request()->get('company_id');
 
+        // Get all ungrouped devices (top-level, before companies)
+        // Always show ungrouped devices at top level, but respect search and filter parameters
+        // Only hide if a specific company/branch/group filter is applied (those filters exclude ungrouped)
+        $showUngrouped = !$companyId && !$branchId && !$deviceGroupId;
+        $ungroupedDevices = null;
+        $ungroupedEntry = null;
+        
+        if ($showUngrouped) {
+            $ungroupedDevices = $this->getAllUngroupedDevices($search, $filters);
+            // Always show ungrouped entry if there are any ungrouped devices (even if count is 0 after filters)
+            // But only add to collection if there are actually devices to show
+            if ($ungroupedDevices->total() > 0) {
+                $ungroupedEntry = [
+                    'id'       => 'ungrouped',
+                    'title'    => trans('front.ungrouped'),
+                    'open'     => true,
+                    'count'    => $ungroupedDevices->total(),
+                    'active'   => false,
+                    'next'     => null,
+                    'items'    => $ungroupedDevices,
+                    'branches' => [], // No branches for ungrouped
+                ];
+            }
+        }
+
         // Keep your transform and open= true behavior
         $companies->setCollection(
             $companies->getCollection()->transform(function ($company) use ($search, $filters, $deviceGroupId, $deviceId, $branchId, $companyId) {
@@ -358,6 +383,11 @@ abstract class AbstractSidebarItemsController extends Controller
                 ];
             })
         );
+
+        // Prepend ungrouped entry before companies if it exists
+        if ($ungroupedEntry) {
+            $companies->getCollection()->prepend($ungroupedEntry);
+        }
 
         return $companies;
     }
@@ -452,6 +482,35 @@ abstract class AbstractSidebarItemsController extends Controller
                 $q->where('devices.branch_id', $branchId);
             }
         }
+
+        if ($search)  $q->search($search);
+        if ($filters) $q->filter($filters);
+
+        return $q->orderBy('devices.name')
+            ->paginate(self::LOAD_LIMIT, ['*'], 'oPage')
+            ->setPath(route($this->nextRoute))
+            ->appends([
+                'group_id' => null,
+                's'        => $search,
+                'filters'  => $filters,
+            ]);
+    }
+
+    /**
+     * Get all ungrouped devices for the current user
+     * Ungrouped devices are those with group_id = 0 or null in user_device_pivot
+     * This method returns all ungrouped devices regardless of branch/company affiliation
+     */
+    protected function getAllUngroupedDevices($search, $filters)
+    {
+        $q = $this->deviceModel
+            ->select('devices.id', 'devices.name')
+            ->join('user_device_pivot as udp', 'udp.device_id', '=', 'devices.id')
+            ->where('udp.user_id', $this->user->id)
+            ->where(function($query) {
+                $query->whereNull('udp.group_id')
+                      ->orWhere('udp.group_id', 0);
+            });
 
         if ($search)  $q->search($search);
         if ($filters) $q->filter($filters);

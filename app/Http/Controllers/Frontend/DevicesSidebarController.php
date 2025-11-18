@@ -68,14 +68,40 @@ class DevicesSidebarController extends AbstractSidebarItemsController
             $query->whereIn('devices.id', function ($q) use ($groupId) {
                 $q->select('device_id')->from('user_device_pivot')->where('user_id', $this->user->id);
 
-                if (!$this->filterAll)
-                    $q->where('group_id', $groupId);
+                if (!$this->filterAll) {
+                    // Handle ungrouped devices (group_id is null)
+                    if ($groupId === null) {
+                        $q->where(function($subQuery) {
+                            $subQuery->whereNull('group_id')
+                                     ->orWhere('group_id', 0);
+                        });
+                    } else {
+                        $q->where('group_id', $groupId);
+                    }
+                }
             });
         }
 
-        return $this->filterAll
-            ? $query->filter(request()->all())
-            : $query->filterGroupId($groupId);
+        // Handle ungrouped devices (group_id is null)
+        if ($this->filterAll) {
+            return $query->filter(request()->all());
+        } else {
+            if ($groupId === null) {
+                // Filter for ungrouped devices (group_id is null or 0 in user_device_pivot)
+                return $query->whereExists(function ($q) {
+                    $q->selectRaw(1)
+                        ->from('user_device_pivot as udp')
+                        ->whereColumn('udp.device_id', 'devices.id')
+                        ->where('udp.user_id', $this->user->id)
+                        ->where(function($subQuery) {
+                            $subQuery->whereNull('udp.group_id')
+                                     ->orWhere('udp.group_id', 0);
+                        });
+                });
+            } else {
+                return $query->filterGroupId($groupId);
+            }
+        }
     }
 
     /**
@@ -259,6 +285,16 @@ class DevicesSidebarController extends AbstractSidebarItemsController
         // Apply device filter
         if ($deviceId) {
             $query->where('devices.id', $deviceId);
+        }
+
+        // If no company/branch/group filter is applied, include ungrouped devices in status counts
+        // Ungrouped devices are those with group_id = null or 0 in user_device_pivot
+        if (!$companyId && !$branchId && !$deviceGroupId) {
+            // The query already includes all user devices, so ungrouped devices are included
+            // No additional filtering needed - ungrouped devices are part of the user's devices
+        } else {
+            // When company/branch/group filters are applied, they exclude ungrouped devices
+            // This is correct behavior - ungrouped devices don't belong to any group
         }
 
         return $query;
