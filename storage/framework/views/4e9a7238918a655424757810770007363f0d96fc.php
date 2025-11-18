@@ -600,9 +600,8 @@
     #sidebar.sidebar.left {
         height: 100vh !important;
         max-height: 100vh !important;
-        top: 0 !important;
+        top: 35px !important;
         bottom: 0 !important;
-        z-index: 10000 !important;
         position: relative !important;
     }
 
