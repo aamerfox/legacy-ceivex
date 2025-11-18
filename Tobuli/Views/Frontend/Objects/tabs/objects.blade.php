@@ -717,6 +717,7 @@
                 
                 if (activeTabId === 'objects_tab') {
                     $filterContainer.show();
+                    $('.indent-lvl1').show();
                 } else if (activeTabId === 'events_tab' || activeTabId === 'history_tab') {
                     $filterContainer.hide();
                     $('.indent-lvl1').hide();
