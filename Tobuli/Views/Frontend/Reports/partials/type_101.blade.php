@@ -657,28 +657,16 @@
                     html += '<td class="text-right">' + (typeof smax === 'number' ? smax.toLocaleString() : s(smax)) + '</td>';
                     html += '<td class="text-center">' + (parseInt(t.over_speed || 0)) + '</td>';
                     html += '<td class="text-center">' + (parseInt(t.alerts || 0)) + '</td>';
-                    html += '<td>';
-                    // Check if we have raw time values for trip history
-                    if (t.start_time_raw && t.end_time_raw && deviceId) {
-                        html += '<a href="javascript:void(0);" class="trip-history-link" ' +
-                            'data-device-id="' + encodeURIComponent(deviceId) + '" ' +
-                            'data-start-time="' + encodeURIComponent(t.start_time_raw) + '" ' +
-                            'data-end-time="' + encodeURIComponent(t.end_time_raw) + '" ' +
-                            'data-trip-data=\'' + JSON.stringify({
-                                start_time: t.start_time,
-                                end_time: t.end_time,
-                                start_location: t.start_location,
-                                end_location: t.end_location,
-                                distance: t.distance,
-                                duration: t.running,
-                                speed_avg: t.speed_avg,
-                                speed_max: t.speed_max
-                            }).replace(/'/g, "&#39;") + '\' ' +
-                            'onclick="return false;" ' +
-                            'title="{{ trans("front.show_path") }}">' +
-                            '<i class="fa fa-map-marker" style="color:green; cursor:pointer;"></i></a>';
-                    } else if (sp && typeof sp === 'string' && sp.length > 0) {
-                        html += '<a href="' + sp + '" target="_blank" title="{{ trans("front.show_path") }}"><i class="fa fa-link" style="color:green;"></i></a>';
+                    html += '<td class="text-center">';
+                    // Check if we have show_path URL (trip history URL)
+                    if (sp && typeof sp === 'string' && sp.length > 0) {
+                        html += '<a href="' + sp + '" target="_blank" ' +
+                            'title="{{ trans("front.show_path") }}" ' +
+                            'style="color: #337ab7; font-size: 16px; text-decoration: none; cursor: pointer;" ' +
+                            'onmouseover="this.style.color=\'#23527c\'" ' +
+                            'onmouseout="this.style.color=\'#337ab7\'">' +
+                            '<i class="fa fa-map-marker"></i>' +
+                            '</a>';
                     } else {
                         html += '-';
                     }
@@ -687,17 +675,6 @@
                 }
                 
                 tbody.innerHTML = html;
-                
-                // Attach click handlers to trip history links
-                var links = tbody.querySelectorAll('.trip-history-link');
-                for (var j = 0; j < links.length; j++) {
-                    links[j].addEventListener('click', function(e) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        openTripHistoryModal(this);
-                        return false;
-                    });
-                }
             }
             
             // Trip History Modal Functions

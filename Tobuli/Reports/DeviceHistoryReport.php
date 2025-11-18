@@ -335,10 +335,18 @@ abstract class DeviceHistoryReport extends DeviceReport
 
         foreach ($stats as $key => $value)
         {
-            $totals[$key] = [
-                'title' => $this->getStatTranslate($key),
-                'value' => $value->human(),
-            ];
+            // Skip positions stat as it's a StatArray and doesn't have human() method
+            if ($key === 'positions') {
+                continue;
+            }
+            
+            // Check if the stat has human() method before calling it
+            if (method_exists($value, 'human')) {
+                $totals[$key] = [
+                    'title' => $this->getStatTranslate($key),
+                    'value' => $value->human(),
+                ];
+            }
         }
 
         if( $data = $this->getDataFromGroup($group, 'fuel_consumption_list'))

@@ -17,6 +17,7 @@ use Tobuli\History\Actions\Fuel;
 use Tobuli\History\Actions\GroupDriveStop;
 use Tobuli\History\Actions\Odometer;
 use Tobuli\History\Actions\OverspeedStatic;
+use Tobuli\History\Actions\Positions;
 use Tobuli\History\Actions\Speed;
 use Tobuli\History\Group;
 use Tobuli\Reports\DeviceHistoryReport;
@@ -52,6 +53,7 @@ class TripSummaryReport extends DeviceHistoryReport
             OverspeedStatic::class,
             Odometer::class,
             GroupDriveStop::class, // Required to create drive/stop groups
+            Positions::class, // Required to collect positions for trip path
         ];
     }
 
@@ -151,7 +153,7 @@ class TripSummaryReport extends DeviceHistoryReport
                     'cost_based_on_duration' => 'NA',
                     'over_speed'             => (int)($group->stats()->has('overspeed_count') ? $group->stats()->get('overspeed_count')->get() : 0),
                     'alerts'                 => (int)($this->getAlertsCountForTrip($device, $startPos, $endPos) ?? 0),
-                    'show_path'              => (string)($this->getPlaybackUrl($device) ?? ''),
+                    'show_path'              => (string)($this->getTripHistoryUrl($device, $startPos ? $startPos->time : '', $endPos ? $endPos->time : '') ?? ''),
                     'status_color'           => (string)$statusColor, // Status color for this trip
                 ];
                 
@@ -434,7 +436,7 @@ class TripSummaryReport extends DeviceHistoryReport
                     'cost_based_on_duration' => 'NA',
                     'over_speed'             => (int)($group->stats()->has('overspeed_count') ? $group->stats()->get('overspeed_count')->get() : 0),
                     'alerts'                 => (int)($this->getAlertsCountForTrip($device, $startPos, $endPos) ?? 0),
-                    'show_path'              => (string)($this->getPlaybackUrl($device) ?? ''),
+                    'show_path'              => (string)($this->getTripHistoryUrl($device, $startPos ? $startPos->time : '', $endPos ? $endPos->time : '') ?? ''),
                     'status_color'           => (string)$statusColor,
                 ];
                 
@@ -544,21 +546,59 @@ class TripSummaryReport extends DeviceHistoryReport
             ];
         }
 
-        // Get positions from the group
+        // Get positions from the group first (if Positions action collected them)
         $positions = [];
         if ($matchingGroup->stats()->has('positions')) {
             $rawPositions = $matchingGroup->getStat('positions')->value();
             
-            foreach ($rawPositions as $position) {
-                $positions[] = [
-                    'lat' => (float)$position->latitude,
-                    'lng' => (float)$position->longitude,
-                    'time' => Formatter::time()->convert($position->time),
-                    'speed' => Formatter::speed()->format($device->getSpeed($position)),
-                    'altitude' => Formatter::altitude()->format($position->altitude),
-                    'course' => $position->course ?? 0,
-                    'valid' => $position->valid ?? true,
-                ];
+            if ($rawPositions && count($rawPositions) > 0) {
+                foreach ($rawPositions as $position) {
+                    $positions[] = [
+                        'lat' => (float)$position->latitude,
+                        'lng' => (float)$position->longitude,
+                        'time' => Formatter::time()->convert($position->time),
+                        'speed' => Formatter::speed()->format($device->getSpeed($position)),
+                        'altitude' => Formatter::altitude()->format($position->altitude),
+                        'course' => $position->course ?? 0,
+                        'valid' => $position->valid ?? true,
+                    ];
+                }
+            }
+        }
+        
+        // If no positions from group, query directly from database for the full trip period
+        // This ensures we get all positions from start to stop engine (full time range)
+        if (empty($positions)) {
+            try {
+                $connection = $device->positions()->getRelated()->getConnectionName();
+                $tableName = $device->positions()->getRelated()->getTable();
+                
+                $rawPositions = DB::connection($connection)
+                    ->table($tableName)
+                    ->where('device_id', $device->traccar_device_id)
+                    ->whereBetween('time', [$startTime, $endTime])
+                    ->where('valid', '>', 0)
+                    ->orderBy('time', 'asc')
+                    ->get(['id', 'latitude', 'longitude', 'time', 'speed', 'altitude', 'course', 'valid']);
+                
+                foreach ($rawPositions as $position) {
+                    $positions[] = [
+                        'lat' => (float)$position->latitude,
+                        'lng' => (float)$position->longitude,
+                        'time' => Formatter::time()->convert($position->time),
+                        'speed' => Formatter::speed()->format($device->getSpeed($position)),
+                        'altitude' => Formatter::altitude()->format($position->altitude ?? 0),
+                        'course' => $position->course ?? 0,
+                        'valid' => $position->valid ?? true,
+                    ];
+                }
+            } catch (\Exception $e) {
+                Log::warning('TripSummaryReport: Failed to query positions from database', [
+                    'device_id' => $device->id,
+                    'start_time' => $startTime,
+                    'end_time' => $endTime,
+                    'error' => $e->getMessage()
+                ]);
             }
         }
 
@@ -865,6 +905,54 @@ class TripSummaryReport extends DeviceHistoryReport
         } catch (\Exception $e) {
             return 0;
         }
+    }
+
+    /**
+     * Get trip history URL for a specific trip
+     * Opens objects.index (map) with history tab for the trip's start and end times
+     * 
+     * @param \Tobuli\Entities\Device $device
+     * @param string $startTime Trip start time (database format: Y-m-d H:i:s)
+     * @param string $endTime Trip end time (database format: Y-m-d H:i:s)
+     * @return string|null URL to history page with trip time range
+     */
+    protected function getTripHistoryUrl($device, $startTime, $endTime)
+    {
+        if (!$device || !$startTime || !$endTime) {
+            return null;
+        }
+
+        try {
+            // Parse start and end times
+            $startDateTime = \Carbon\Carbon::parse($startTime);
+            $endDateTime = \Carbon\Carbon::parse($endTime);
+            
+            $fromDate = $startDateTime->format('Y-m-d');
+            $fromTime = $startDateTime->format('H:i');
+            $toDate = $endDateTime->format('Y-m-d');
+            $toTime = $endDateTime->format('H:i');
+        } catch (\Exception $e) {
+            Log::warning('TripSummaryReport: Failed to parse trip times for history URL', [
+                'device_id' => $device->id,
+                'start_time' => $startTime,
+                'end_time' => $endTime,
+                'error' => $e->getMessage()
+            ]);
+            return null;
+        }
+        
+        // Build URL to objects.index with query parameters
+        // JavaScript will detect these and open history tab
+        $url = route('objects.index') . '?' . http_build_query([
+            'device_id' => $device->id,
+            'from_date' => $fromDate,
+            'from_time' => $fromTime,
+            'to_date' => $toDate,
+            'to_time' => $toTime,
+            'tab' => 'history',
+        ]);
+
+        return $url;
     }
 
     /**
