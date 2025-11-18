@@ -1,3 +1,5 @@
+{{-- Objects Tab Filter - Only visible in objects_tab --}}
+<div id="objects-tab-filter-container" class="objects-tab-only">
 <div class="panel-group" id="objects-filters-accordion" role="tablist" aria-multiselectable="true">
     <div class="panel panel-default">
 
@@ -204,9 +206,11 @@
         </div>
     </div>
 </div>
+</div>
+{{-- End Objects Tab Filter Container --}}
 
 {{-- Vehicle Status Counters Section --}}
-<div id="vehicle-status-counters" class="vehicle-status-counters-container">
+<div id="vehicle-status-counters" class="vehicle-status-counters-container objects-tab-only">
     @include('front::Objects.status-counters', ['statusCounts' => []])
 </div>
 
@@ -536,6 +540,17 @@
         }
     }
 
+    /* Hide objects tab filter in Events and History tabs */
+    #events_tab .objects-tab-only,
+    #history_tab .objects-tab-only {
+        display: none !important;
+    }
+
+    /* Show objects tab filter only in objects_tab */
+    #objects_tab .objects-tab-only {
+        display: block;
+    }
+
     /* Accordion container must not hide dropdown */
     #objects-filters-collapse {
         overflow: visible !important;
@@ -582,6 +597,8 @@
         max-height: 100vh !important;
         top: 0 !important;
         bottom: 0 !important;
+        z-index: 10000 !important;
+        position: relative !important;
     }
 
     #sidebar .sidebar-content {
@@ -689,6 +706,107 @@
 
         $(function (){
 
+        });
+        $(function(){
+            // Hide objects tab filter when switching to Events or History tabs
+            function toggleObjectsFilter() {
+                // Get the active tab pane ID - check within sidebar first
+                var $activeTab = $('#sidebar .tab-pane.active, .tab-content .tab-pane.active').first();
+                var activeTabId = $activeTab.length ? $activeTab.attr('id') : '';
+                var $filterContainer = $('#objects-tab-filter-container, #vehicle-status-counters');
+                
+                if (activeTabId === 'objects_tab') {
+                    $filterContainer.show();
+                } else if (activeTabId === 'events_tab' || activeTabId === 'history_tab') {
+                    $filterContainer.hide();
+                    $('.indent-lvl1').hide();
+                }
+            }
+            
+            // Hook into app.openTab if it exists (for programmatic tab switching)
+            // Wait for app to be available in case it's loaded after this script
+            function hookIntoOpenTab() {
+                if (typeof app !== 'undefined' && typeof app.openTab === 'function') {
+                    // Only hook once
+                    if (!app.openTab._hooked) {
+                        var originalOpenTab = app.openTab;
+                        app.openTab = function(tab_id) {
+                            var result = originalOpenTab.call(this, tab_id);
+                            // Check after a short delay to ensure tab is fully switched
+                            setTimeout(toggleObjectsFilter, 50);
+                            return result;
+                        };
+                        app.openTab._hooked = true;
+                    }
+                }
+            }
+            
+            // Try immediately
+            hookIntoOpenTab();
+            
+            // Also try after delays in case app loads later
+            setTimeout(hookIntoOpenTab, 100);
+            setTimeout(hookIntoOpenTab, 500);
+            
+            // Listen to Bootstrap tab events - multiple approaches for reliability
+            // Method 1: Listen on document (event bubbling)
+            $(document).on('shown.bs.tab', function(e) {
+                toggleObjectsFilter();
+            });
+            
+            // Method 2: Listen specifically to tab links
+            $(document).on('shown.bs.tab', 'a[data-toggle="tab"]', function(e) {
+                toggleObjectsFilter();
+            });
+            
+            // Method 3: Listen on sidebar container
+            $('#sidebar').on('shown.bs.tab', 'a[data-toggle="tab"]', function(e) {
+                toggleObjectsFilter();
+            });
+            
+            // Method 4: Use MutationObserver as a reliable fallback to watch for class changes
+            if (typeof MutationObserver !== 'undefined') {
+                var observer = new MutationObserver(function(mutations) {
+                    var shouldCheck = false;
+                    mutations.forEach(function(mutation) {
+                        if (mutation.type === 'attributes' && mutation.attributeName === 'class') {
+                            var $target = $(mutation.target);
+                            if ($target.hasClass('tab-pane')) {
+                                shouldCheck = true;
+                            }
+                        }
+                    });
+                    if (shouldCheck) {
+                        setTimeout(toggleObjectsFilter, 10);
+                    }
+                });
+                
+                // Observe all tab-pane elements when they exist
+                function observeTabs() {
+                    $('.tab-pane').each(function() {
+                        // Check if already observed
+                        if (!$(this).data('observed')) {
+                            observer.observe(this, {
+                                attributes: true,
+                                attributeFilter: ['class']
+                            });
+                            $(this).data('observed', true);
+                        }
+                    });
+                }
+                
+                // Try to observe immediately
+                observeTabs();
+                
+                // Also try after delays in case tabs are added dynamically
+                setTimeout(observeTabs, 100);
+                setTimeout(observeTabs, 500);
+                setTimeout(observeTabs, 1000);
+            }
+            
+            // Initial check on page load
+            setTimeout(toggleObjectsFilter, 100);
+            
         });
         $(function(){
             var $collapse = $('#objects-filters-collapse');
