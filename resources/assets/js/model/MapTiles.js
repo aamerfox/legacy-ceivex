@@ -748,23 +748,63 @@ function MapTiles() {
 
         _this.layers = {};
 
+        // Ensure availableMaps is an array
+        if (!app.settings.availableMaps || !Array.isArray(app.settings.availableMaps)) {
+            console.warn('availableMaps is not an array, using default OpenStreetMap');
+            app.settings.availableMaps = [2]; // Default to OpenStreetMap
+        }
+
+        // If no maps configured, use OpenStreetMap as fallback
+        if (app.settings.availableMaps.length === 0) {
+            console.warn('No available maps configured. Using OpenStreetMap as fallback.');
+            app.settings.availableMaps = [2];
+        }
+
         $.each(app.settings.availableMaps, function (index, map_id) {
-            if (! (map_id in _maps))
+            if (! (map_id in _maps) || typeof _maps[map_id] === 'undefined')
                 return;
 
             var _tile = _maps[map_id];
 
-            if (!_tile.tile())
+            if (!_tile || typeof _tile.tile !== 'function') {
                 return;
+            }
 
-            var tileLayer = _tile.tile();
-            _this.addOverlayLayerEvents(tileLayer);
-            _this.layers[_tile.name] = tileLayer;
+            try {
+                var tileLayer = _tile.tile();
+                if (!tileLayer) {
+                    return;
+                }
 
-            if (typeof _tile.require !== "undefined" && typeof requires[_tile.require] === "undefined") {
-                requires[_tile.require] = _tile.require;
+                _this.addOverlayLayerEvents(tileLayer);
+                if (_tile.name) {
+                    _this.layers[_tile.name] = tileLayer;
+                }
+
+                if (typeof _tile.require !== "undefined" && typeof requires[_tile.require] === "undefined") {
+                    requires[_tile.require] = _tile.require;
+                }
+            } catch (e) {
+                console.warn('Error creating tile layer for map_id ' + map_id + ':', e);
+                return;
             }
         });
+
+        // Ensure at least OpenStreetMap is available as fallback
+        if (Object.keys(_this.layers).length === 0 && _maps[2]) {
+            console.warn('No tile layers created. Adding OpenStreetMap as fallback.');
+            try {
+                var fallbackTile = _maps[2].tile();
+                if (fallbackTile) {
+                    _this.addOverlayLayerEvents(fallbackTile);
+                    _this.layers[_maps[2].name] = fallbackTile;
+                    app.settings.availableMaps = [2];
+                    app.settings.map_id = 2;
+                }
+            } catch (e) {
+                console.error('Failed to create OpenStreetMap fallback:', e);
+            }
+        }
 
         $.each(requires, function (index, require) {
             switch (require) {
@@ -799,6 +839,17 @@ function MapTiles() {
     };
 
     _this.current = function () {
+        // Ensure availableMaps is an array, fallback to OpenStreetMap
+        if (!app.settings.availableMaps || !Array.isArray(app.settings.availableMaps) || app.settings.availableMaps.length === 0) {
+            // Try to use OpenStreetMap as fallback
+            if (_maps[2] && _this.layers[_maps[2].name]) {
+                app.settings.availableMaps = [2];
+                app.settings.map_id = 2;
+            } else {
+                return null;
+            }
+        }
+
         if (typeof _maps[app.settings.map_id] === 'undefined')
             app.settings.map_id = null;
 
@@ -810,8 +861,16 @@ function MapTiles() {
                 if (app.settings.map_id != map_id)
                     return;
 
-                if (!_maps[map_id].tile())
+                if (typeof _maps[map_id] === 'undefined' || !_maps[map_id] || typeof _maps[map_id].tile !== 'function')
                     return;
+
+                try {
+                    if (!_maps[map_id].tile())
+                        return;
+                } catch (e) {
+                    console.warn('Error creating tile for map_id ' + map_id + ':', e);
+                    return;
+                }
 
                 _existMapID = true;
                 return false;
@@ -824,23 +883,74 @@ function MapTiles() {
 
         if (!app.settings.map_id) {
             $.each(app.settings.availableMaps, function (index, map_id) {
-                if (!_maps[map_id].tile())
+                if (typeof _maps[map_id] === 'undefined' || !_maps[map_id] || typeof _maps[map_id].tile !== 'function')
                     return;
+
+                try {
+                    if (!_maps[map_id].tile())
+                        return;
+                } catch (e) {
+                    console.warn('Error creating tile for map_id ' + map_id + ':', e);
+                    return;
+                }
 
                 app.settings.map_id = map_id;
                 return false;
             });
         }
 
-        return _this.layers[_maps[app.settings.map_id].name];
+        if (!app.settings.map_id) {
+            return null;
+        }
+
+        var mapConfig = _maps[app.settings.map_id];
+        if (!mapConfig || typeof mapConfig !== 'object' || !mapConfig.name) {
+            return null;
+        }
+
+        var mapName = mapConfig.name;
+        if (!mapName || typeof mapName !== 'string') {
+            return null;
+        }
+
+        return _this.layers[mapName] || null;
     };
 
     _this.addLayerCurrent = function () {
         var tileLayer = _this.current();
 
+        if (!tileLayer) {
+            console.warn('No tile layer available. Attempting to use OpenStreetMap as fallback.');
+            // Fallback to OpenStreetMap if no maps are available
+            if (_maps[2] && typeof _maps[2] === 'object' && _maps[2].name && typeof _maps[2].tile === 'function') {
+                try {
+                    tileLayer = _maps[2].tile();
+                    if (tileLayer) {
+                        // Add to layers if not already there
+                        if (!_this.layers[_maps[2].name]) {
+                            _this.addOverlayLayerEvents(tileLayer);
+                            _this.layers[_maps[2].name] = tileLayer;
+                        }
+                        app.settings.availableMaps = [2];
+                        app.settings.map_id = 2;
+                        console.log('Successfully initialized OpenStreetMap as fallback.');
+                    } else {
+                        console.error('Unable to initialize map: Fallback map tile creation returned null.');
+                        return;
+                    }
+                } catch (e) {
+                    console.error('Error creating fallback map tile:', e);
+                    return;
+                }
+            } else {
+                console.error('Unable to initialize map: OpenStreetMap fallback not available.');
+                return;
+            }
+        }
+
         _this.map.addLayer(tileLayer);
 
-        if ( tileLayer.options.maxZoom ) {
+        if ( tileLayer && tileLayer.options && tileLayer.options.maxZoom ) {
             _this.map.options.maxZoom = tileLayer.options.maxZoom;
 
             if (_this.map.getZoom() > tileLayer.options.maxZoom ) {

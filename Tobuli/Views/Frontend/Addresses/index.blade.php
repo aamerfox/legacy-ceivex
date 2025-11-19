@@ -55,11 +55,20 @@
     $(document).ready( function() {
         $searchInput = $('#address_map .search-input');
 
+        var mapCenter = {{ $coords ?: 'null' }};
+        if (!mapCenter) {
+            mapCenter = app.settings.mapCenter;
+            if (!Array.isArray(mapCenter) && mapCenter && typeof mapCenter === 'object') {
+                mapCenter = [mapCenter.lat || mapCenter[0] || 51.505, mapCenter.lng || mapCenter.lon || mapCenter[1] || -0.09];
+            } else if (!Array.isArray(mapCenter)) {
+                mapCenter = [51.505, -0.09];
+            }
+        }
         map = L.map('addressMap', {
             zoomControl: false,
             attributionControl: false,
             maxZoom: 18,
-        }).setView({{ $coords ? $coords : 'app.settings.mapCenter' }}, app.settings.mapZoom);
+        }).setView(mapCenter, app.settings.mapZoom || 13);
         app.maps.init(map);
 
         geofences = new Geofences();

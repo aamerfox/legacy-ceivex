@@ -430,14 +430,44 @@ var app = {
     },
 
     initMap: function() {
+        // Position mapWrap after sidebar
+        var $mapWrap = $('#mapWrap');
+        var $sidebar = $('#sidebar');
+        if ($mapWrap.length && $sidebar.length) {
+            var sidebarWidth = $sidebar.outerWidth() || 330;
+            $mapWrap.css({
+                'position': 'absolute',
+                'top': '0',
+                'bottom': '0',
+                'left': sidebarWidth + 'px',
+                'right': '0',
+                'width': 'auto',
+                'z-index': '1'
+            });
+        }
+
+        // Convert mapCenter to array format if it's an object
+        var mapCenter = this.settings.mapCenter;
+        if (mapCenter && typeof mapCenter === 'object' && !Array.isArray(mapCenter)) {
+            mapCenter = [mapCenter.lat || mapCenter[0] || 51.505, mapCenter.lng || mapCenter.lon || mapCenter[1] || -0.09];
+        } else if (!Array.isArray(mapCenter)) {
+            mapCenter = [51.505, -0.09]; // Default fallback
+        }
+
         this.map = L.map('map', {
                 zoomControl: false,
                 maxZoom: 18,
                 className: 'testing'
             })
-            .setView( this.settings.mapCenter, this.settings.mapZoom);
+            .setView( mapCenter, this.settings.mapZoom || 13);
         this.maps.init( this.map );
         this.maps.initControls();
+
+        // Invalidate map size after positioning
+        var _this = this;
+        setTimeout(function() {
+            _this.map.invalidateSize();
+        }, 100);
 
         this.drawnItems = new L.FeatureGroup();
         this.map.addLayer(this.drawnItems);
