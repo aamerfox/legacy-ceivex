@@ -498,8 +498,10 @@ abstract class AbstractSidebarItemsController extends Controller
 
     /**
      * Get all ungrouped devices for the current user
-     * Ungrouped devices are those with group_id = 0 or null in user_device_pivot
-     * This method returns all ungrouped devices regardless of branch/company affiliation
+     * Ungrouped devices are those that:
+     * - Don't belong to any company (company_id is null)
+     * - Don't belong to any branch (branch_id is null)
+     * - Don't belong to any group (group_id is null or 0 in user_device_pivot)
      */
     protected function getAllUngroupedDevices($search, $filters)
     {
@@ -510,7 +512,11 @@ abstract class AbstractSidebarItemsController extends Controller
             ->where(function($query) {
                 $query->whereNull('udp.group_id')
                       ->orWhere('udp.group_id', 0);
-            });
+            })
+            // Exclude devices that belong to a company
+            ->whereNull('devices.company_id')
+            // Exclude devices that belong to a branch
+            ->whereNull('devices.branch_id');
 
         if ($search)  $q->search($search);
         if ($filters) $q->filter($filters);
