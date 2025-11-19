@@ -83,6 +83,14 @@ class DeviceService
             $data['model_id'] = null;
         }
 
+        if (array_key_exists('company_id', $data) && empty($data['company_id'])) {
+            $data['company_id'] = null;
+        }
+
+        if (array_key_exists('branch_id', $data) && empty($data['branch_id'])) {
+            $data['branch_id'] = null;
+        }
+
         if (array_key_exists('max_speed', $data) && empty($data['max_speed'])) {
             $data['max_speed'] = null;
         }
