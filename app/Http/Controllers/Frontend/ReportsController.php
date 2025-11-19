@@ -242,13 +242,52 @@ class ReportsController extends Controller
 
             // Get report instance with error handling
             try {
-                $report = $reportManager
-                    ->setUser($this->user)
-                    ->getType(101); // Trip Summary Report type ID
+                // Ensure user is set before passing to ReportManager
+                if (!isset($this->user) || !is_object($this->user)) {
+                    return response()->json([
+                        'status' => 0,
+                        'message' => 'User session expired or invalid',
+                        'trips' => []
+                    ], 401);
+                }
+
+                // Set user on ReportManager first
+                try {
+                    $reportManager->setUser($this->user);
+                } catch (\Exception $e) {
+                    \Log::error('Error setting user on ReportManager: ' . $e->getMessage());
+                    throw $e;
+                }
+                
+                // Get report type
+                $report = $reportManager->getType(101); // Trip Summary Report type ID
+                
+                // Verify report instance
+                if (!$report) {
+                    throw new \Exception('Report instance is null');
+                }
+                
+                // Ensure user is set on report instance (ReportManager should do this, but verify)
+                if (method_exists($report, 'setUser')) {
+                    try {
+                        $report->setUser($this->user);
+                    } catch (\Exception $e) {
+                        \Log::warning('Error setting user on report instance: ' . $e->getMessage());
+                        // Continue - ReportManager should have already set it
+                    }
+                }
             } catch (\Exception $e) {
+                $userId = null;
+                try {
+                    $userId = isset($this->user) && is_object($this->user) && property_exists($this->user, 'id') ? $this->user->id : null;
+                } catch (\Exception $userException) {
+                    // Ignore
+                }
+
                 \Log::error('Error getting report instance in getDeviceTrips: ' . $e->getMessage(), [
-                    'user_id' => $this->user->id ?? null,
+                    'user_id' => $userId,
                     'device_id' => $deviceId,
+                    'trace' => $e->getTraceAsString(),
                 ]);
                 
                 return response()->json([
@@ -347,6 +386,21 @@ class ReportsController extends Controller
 
             return response()->json($result);
         } catch (\Throwable $e) {
+            // Safely get user ID
+            $userId = null;
+            try {
+                if (isset($this->user) && is_object($this->user)) {
+                    if (property_exists($this->user, 'id')) {
+                        $userId = $this->user->id;
+                    } elseif (method_exists($this->user, 'getId')) {
+                        $userId = $this->user->getId();
+                    }
+                }
+            } catch (\Throwable $userException) {
+                // Ignore errors accessing user - log but don't fail
+                \Log::warning('Error accessing user ID in error handler: ' . $userException->getMessage());
+            }
+
             \Log::error('Get device trips error: ' . $e->getMessage(), [
                 'trace' => $e->getTraceAsString(),
                 'file' => $e->getFile(),
@@ -354,15 +408,22 @@ class ReportsController extends Controller
                 'device_id' => $deviceId ?? null,
                 'date_from' => $dateFrom ?? null,
                 'date_to' => $dateTo ?? null,
-                'user_id' => $this->user->id ?? null,
+                'user_id' => $userId,
             ]);
 
             // Always return JSON, even on error
-            return response()->json([
-                'status' => 0,
-                'message' => 'Error loading trips: ' . (config('app.debug') ? $e->getMessage() : 'An error occurred while loading trips'),
-                'trips' => []
-            ], 500);
+            try {
+                return response()->json([
+                    'status' => 0,
+                    'message' => 'Error loading trips: ' . (config('app.debug') ? $e->getMessage() : 'An error occurred while loading trips'),
+                    'trips' => []
+                ], 500);
+            } catch (\Exception $jsonException) {
+                // If even JSON response fails, return minimal response
+                \Log::error('Failed to return JSON response: ' . $jsonException->getMessage());
+                return response('{"status":0,"message":"Internal server error","trips":[]}', 500)
+                    ->header('Content-Type', 'application/json');
+            }
         }
     }
 

@@ -375,6 +375,18 @@ class TripSummaryReport extends DeviceHistoryReport
         $originalDateTo = null;
         
         try {
+            // CRITICAL: Ensure user is set first - many methods require it
+            if (!isset($this->user) || !is_object($this->user)) {
+                Log::error('User not set in TripSummaryReport when calling getDeviceTrips', [
+                    'device_id' => $deviceId,
+                ]);
+                return [
+                    'status' => 0,
+                    'message' => 'User session not available',
+                    'trips' => []
+                ];
+            }
+
             // Validate device ID
             if (empty($deviceId) || !is_numeric($deviceId)) {
                 Log::warning('Invalid device ID provided to getDeviceTrips', [
@@ -399,15 +411,38 @@ class TripSummaryReport extends DeviceHistoryReport
 
             // Get device with error handling
             try {
-                $device = $this->getDevicesQuery()->find($deviceId);
-            } catch (\Exception $e) {
-                Log::error('Error querying device in getDeviceTrips: ' . $e->getMessage(), [
+                $deviceQuery = $this->getDevicesQuery();
+                if (!$deviceQuery) {
+                    Log::error('getDevicesQuery returned null in getDeviceTrips', [
+                        'device_id' => $deviceId,
+                    ]);
+                    return [
+                        'status' => 0,
+                        'message' => 'Error accessing device query',
+                        'trips' => []
+                    ];
+                }
+                $device = $deviceQuery->find($deviceId);
+            } catch (\RuntimeException $e) {
+                // RuntimeExceptions usually indicate user not set or configuration issue
+                Log::error('RuntimeException in getDeviceTrips device query: ' . $e->getMessage(), [
                     'device_id' => $deviceId,
                     'trace' => $e->getTraceAsString(),
                 ]);
                 return [
                     'status' => 0,
-                    'message' => 'Error accessing device: ' . $e->getMessage(),
+                    'message' => 'Report configuration error: ' . $e->getMessage(),
+                    'trips' => []
+                ];
+            } catch (\Exception $e) {
+                Log::error('Error querying device in getDeviceTrips: ' . $e->getMessage(), [
+                    'device_id' => $deviceId,
+                    'trace' => $e->getTraceAsString(),
+                    'exception_class' => get_class($e),
+                ]);
+                return [
+                    'status' => 0,
+                    'message' => 'Error accessing device: ' . (config('app.debug') ? $e->getMessage() : 'Database error'),
                     'trips' => []
                 ];
             }
@@ -423,12 +458,33 @@ class TripSummaryReport extends DeviceHistoryReport
                 ];
             }
 
-            // Use report date range if not provided
-            if (!$dateFrom) {
-                $dateFrom = $this->getDateFrom();
+            // Ensure user is set before calling methods that require it
+            if (!isset($this->user) || !is_object($this->user)) {
+                Log::error('User not set in TripSummaryReport when calling getDeviceTrips (before date methods)', [
+                    'device_id' => $deviceId,
+                ]);
+                return [
+                    'status' => 0,
+                    'message' => 'User session not available',
+                    'trips' => []
+                ];
             }
-            if (!$dateTo) {
-                $dateTo = $this->getDateTo();
+
+            // Use report date range if not provided
+            try {
+                if (!$dateFrom) {
+                    $dateFrom = $this->getDateFrom();
+                }
+                if (!$dateTo) {
+                    $dateTo = $this->getDateTo();
+                }
+            } catch (\Exception $e) {
+                Log::error('Error getting date range in getDeviceTrips: ' . $e->getMessage(), [
+                    'device_id' => $deviceId,
+                ]);
+                // Use fallback dates
+                $dateFrom = $dateFrom ?: date('Y-m-d 00:00:00');
+                $dateTo = $dateTo ?: date('Y-m-d 23:59:59');
             }
 
             // Normalize dates to ensure they include time (datetime format)
