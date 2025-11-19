@@ -179,6 +179,13 @@ class DevicesSidebarController extends AbstractSidebarItemsController
                 'icon' => 'fa-stop-circle',
             ],
             [
+                'status' => Device::STATUS_OFFLINE,
+                'label' => trans('front.offline'),
+                'count' => (clone $query)->offline()->count(),
+                'color' => '#808080', // Gray
+                'icon' => 'fa-wifi',
+            ],
+            [
                 'status' => Device::STATUS_INACTIVE,
                 'label' => trans('front.inactive'),
                 'count' => (clone $query)->inactive()->count(),
