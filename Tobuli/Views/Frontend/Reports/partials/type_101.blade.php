@@ -229,7 +229,7 @@
                             </thead>
 
                             <tbody>
-                            {{-- Total Summary Row: Shows only Distance summation --}}
+                            {{-- Total Summary Row: Shows Distance and Time totals --}}
                             <tr class="total-summary-row">
                                 <td style="text-align: center;">-</td>
                                 <td colspan="8" style="text-align: right; font-weight: bold;">{{ trans('front.total') }}:</td>
@@ -240,7 +240,17 @@
                                     @endphp
                                     {{ $formattedDistance }}
                                 </td>
-                                <td colspan="18"></td>
+                                @php
+                                    // Get time totals from report
+                                    $timeTotals = $report->getTimeTotals();
+                                @endphp
+                                <td class="text-right" style="font-weight: bold;">{{ $timeTotals['running'] ?? '0' . trans('front.second_short') }}</td>
+                                <td class="text-right" style="font-weight: bold;">{{ $timeTotals['idle'] ?? '0' . trans('front.second_short') }}</td>
+                                <td class="text-right" style="font-weight: bold;">{{ $timeTotals['stop'] ?? '0' . trans('front.second_short') }}</td>
+                                <td class="text-right" style="font-weight: bold;">{{ $timeTotals['inactive'] ?? '0' . trans('front.second_short') }}</td>
+                                <td class="text-right" style="font-weight: bold;">{{ $timeTotals['work'] ?? '0' . trans('front.second_short') }}</td>
+                                <td class="text-right" style="font-weight: bold;">{{ $timeTotals['working_days'] ?? '0' }}</td>
+                                <td colspan="11"></td>
                             </tr>
 
                             {{-- Device Summary Rows: One row per device showing summary of all trips --}}
@@ -518,26 +528,47 @@
                         try {
                             var response = JSON.parse(xhr.responseText);
                             
+                            // Debug logging
+                            console.log('Trip details API response:', response);
+                            console.log('Response status:', response.status);
+                            console.log('Response trips:', response.trips);
+                            console.log('Is trips array?', Array.isArray(response.trips));
+                            
                             if (response.status === 1 && response.trips && Array.isArray(response.trips)) {
-                                // Render trips
+                                // Render trips (handles empty array internally)
                                 renderTrips(tbody, response.trips, deviceId);
                                 
-                                // Hide loading, show content
+                                // Always hide loading and show content after rendering
                                 if (loadingDiv) loadingDiv.style.display = 'none';
-                                if (contentDiv) contentDiv.style.display = 'block';
+                                if (contentDiv) {
+                                    contentDiv.style.display = 'block';
+                                    console.log('Content div shown, trips count:', response.trips.length);
+                                }
                                 
                                 // Mark as loaded
                                 deviceRow.setAttribute('data-trips-loaded', 'true');
                             } else {
-                                // No trips found
+                                // No trips found or invalid response format
+                                console.warn('Invalid response format or no trips:', {
+                                    status: response.status,
+                                    hasTrips: !!response.trips,
+                                    tripsIsArray: Array.isArray(response.trips),
+                                    message: response.message || 'Unknown error'
+                                });
                                  if (tbody) {
-                                     tbody.innerHTML = '<tr><td colspan="22" style="text-align: center; padding: 20px;">{{ trans("front.no_data_found") }}</td></tr>';
+                                     var message = response.message || '{{ trans("front.no_data_found") }}';
+                                     tbody.innerHTML = '<tr><td colspan="22" style="text-align: center; padding: 20px;">' + message + '</td></tr>';
                                 }
+                                // Always hide loading and show content
                                 if (loadingDiv) loadingDiv.style.display = 'none';
-                                if (contentDiv) contentDiv.style.display = 'block';
+                                if (contentDiv) {
+                                    contentDiv.style.display = 'block';
+                                    console.log('Content div shown (no trips)');
+                                }
                             }
                         } catch (e) {
                             console.error('Error parsing response:', e);
+                            console.error('Response text:', xhr.responseText);
                              if (tbody) {
                                  tbody.innerHTML = '<tr><td colspan="22" style="text-align: center; padding: 20px; color: red;">{{ trans("front.error_loading_data") }}</td></tr>';
                             }
@@ -546,6 +577,7 @@
                         }
                     } else {
                         console.error('AJAX request failed:', xhr.status);
+                        console.error('Response text:', xhr.responseText);
                          if (tbody) {
                              tbody.innerHTML = '<tr><td colspan="22" style="text-align: center; padding: 20px; color: red;">{{ trans("front.error_loading_data") }}</td></tr>';
                         }
@@ -585,7 +617,17 @@
             }
 
             function renderTrips(tbody, trips, deviceId) {
-                if (!tbody) return;
+                if (!tbody) {
+                    console.error('renderTrips: tbody is null');
+                    return;
+                }
+                
+                // Handle empty trips array
+                if (!trips || !Array.isArray(trips) || trips.length === 0) {
+                    console.warn('renderTrips: Empty or invalid trips array');
+                    tbody.innerHTML = '<tr><td colspan="22" style="text-align: center; padding: 20px;">{{ trans("front.no_data_found") }}</td></tr>';
+                    return;
+                }
                 
                 var html = '';
                 
@@ -624,7 +666,8 @@
                     html += '<td>' + s(t.driver) + '</td>';
                     html += '<td class="text-right">' + s(t.distance) + '</td>';
                     html += '<td class="text-right">';
-                    if (isLast) {
+                    // Show cumulative distance for every row (total_distance is already cumulative from backend)
+                    if (t.total_distance) {
                         html += '<strong>' + s(t.total_distance) + '</strong>';
                     } else {
                         html += '-';

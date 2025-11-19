@@ -230,15 +230,24 @@ class ReportsController extends Controller
                 $dateTo = $savedReport->date_to;
             } elseif (!$dateFrom || !$dateTo) {
                 // If not provided, try to get from report's current date range
-                $dateFrom = $report->getDateFrom();
-                $dateTo = $report->getDateTo();
+                try {
+                    $dateFrom = $report->getDateFrom();
+                    $dateTo = $report->getDateTo();
+                } catch (\Exception $e) {
+                    \Log::warning('Error getting date range from report: ' . $e->getMessage());
+                }
             }
 
             // Get trips for device (dates will be normalized inside getDeviceTrips)
             $result = $report->getDeviceTrips($deviceId, $dateFrom, $dateTo);
 
+            // Ensure result is an array
+            if (!is_array($result)) {
+                throw new \Exception('Invalid response format from getDeviceTrips');
+            }
+
             return response()->json($result);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             \Log::error('Get device trips error: ' . $e->getMessage(), [
                 'trace' => $e->getTraceAsString(),
                 'file' => $e->getFile(),
@@ -248,9 +257,10 @@ class ReportsController extends Controller
                 'date_to' => $dateTo ?? null,
             ]);
 
+            // Always return JSON, even on error
             return response()->json([
                 'status' => 0,
-                'message' => $e->getMessage(),
+                'message' => 'Error loading trips: ' . (config('app.debug') ? $e->getMessage() : 'An error occurred while loading trips'),
                 'trips' => []
             ], 500);
         }

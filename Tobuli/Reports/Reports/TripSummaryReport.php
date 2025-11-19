@@ -30,6 +30,11 @@ class TripSummaryReport extends DeviceHistoryReport
 
     protected $currentDevice;
 
+    protected $timeTotals;
+
+    protected $earliestStartPosition;
+    protected $latestEndPosition;
+
     public function typeID()
     {
         return self::TYPE_ID;
@@ -102,11 +107,43 @@ class TripSummaryReport extends DeviceHistoryReport
             // Check if this is a drive group (trip)
             // Groups can be: 'drive', 'stop', etc.
             if ($group->getKey() === 'drive') {
-                $tripCount++;
-
                 // Get trip data
                 $startPos = $group->getStartPosition();
                 $endPos   = $group->getEndPosition();
+                
+                // Filter trips: Only include trips that START within the date range
+                // This prevents trips starting before the start date or after the end date from being included
+                if ($startPos && isset($startPos->time) && !empty($this->date_from) && !empty($this->date_to)) {
+                    try {
+                        // Normalize date range for comparison
+                        $rangeStart = $this->normalizeDateTimeForQuery($this->date_from, true);
+                        $rangeEnd = $this->normalizeDateTimeForQuery($this->date_to, false);
+                        
+                        // Compare trip start time with date range using Carbon for accurate comparison
+                        $tripStart = Carbon::parse($startPos->time);
+                        $rangeStartCarbon = Carbon::parse($rangeStart);
+                        $rangeEndCarbon = Carbon::parse($rangeEnd);
+                        
+                        // Skip trip if it starts before the date range start or after the date range end
+                        if ($tripStart->lt($rangeStartCarbon) || $tripStart->gt($rangeEndCarbon)) {
+                            continue;
+                        }
+                    } catch (\Exception $e) {
+                        // If date comparison fails, log warning but include the trip to avoid data loss
+                        Log::warning('Error comparing trip start time with date range in getTable: ' . $e->getMessage(), [
+                            'trip_start' => $startPos->time ?? null,
+                            'date_from' => $this->date_from ?? null,
+                            'date_to' => $this->date_to ?? null,
+                            'exception' => $e->getMessage(),
+                        ]);
+                        // Include the trip to avoid data loss
+                    }
+                } elseif (!$startPos || !isset($startPos->time)) {
+                    // Skip trip if we can't determine start time
+                    continue;
+                }
+                
+                $tripCount++;
                 
                 $tripDistance = $group->stats()->has('distance') ? $group->stats()->get('distance')->get() : 0;
                 $cumulativeDistance += $tripDistance;
@@ -126,11 +163,11 @@ class TripSummaryReport extends DeviceHistoryReport
                 $statusColor = $this->getTripStatusColor($group, $device);
                 
                 $tripRow = [
-                    'start_time'             => (string)($startPos ? Formatter::dtime()->human($startPos->time) : '-'),
+                    'start_time'             => (string)($startPos ? $this->formatDateTime($startPos->time) : '-'),
                     'start_location'         => (string)(is_string($startLocation) ? $startLocation : '-'),
                     'start_odometer'         => (string)($startOdometer ?? '-'),
                     'start_coordinate'       => (string)($startPos ? "({$startPos->latitude}, {$startPos->longitude})" : '-'),
-                    'end_time'               => (string)($endPos ? Formatter::dtime()->human($endPos->time) : '-'),
+                    'end_time'               => (string)($endPos ? $this->formatDateTime($endPos->time) : '-'),
                     'end_location'           => (string)(is_string($endLocation) ? $endLocation : '-'),
                     'end_odometer'           => (string)($endOdometer ?? '-'),
                     'end_coordinate'         => (string)($endPos ? "({$endPos->latitude}, {$endPos->longitude})" : '-'),
@@ -206,6 +243,13 @@ class TripSummaryReport extends DeviceHistoryReport
             $branchName = '';
         }
         
+        // Use cumulative distance from filtered trips for main row distance
+        // This ensures the total distance matches the last trip's cumulative distance
+        // If no trips were found, fall back to root distance
+        $totalDistance = $cumulativeDistance > 0 
+            ? Formatter::distance()->human($cumulativeDistance)
+            : ($root->stats()->has('distance') ? $root->stats()->human('distance') : '0');
+        
         // Build device row data - ensure all values are strings (except arrays)
         $row = [
             'company'                    => (string)($companyName ?: ''),
@@ -216,7 +260,7 @@ class TripSummaryReport extends DeviceHistoryReport
             'vehicle_model'              => (string)($device->vehicle_model ?? '-'),
             'driver'                     => (string)($driver['name'] ?? 'No Dr'),
             'imei_no'                    => (string)($device->imei ?? '-'),
-            'distance'                   => (string)($root->stats()->has('distance') ? $root->stats()->human('distance') : '0'),
+            'distance'                   => (string)$totalDistance,
             'running'                    => (string)($root->stats()->has('drive_duration') ? Formatter::duration()->human($root->stats()->get('drive_duration')->get(), 'standart') : '0' . trans('front.second_short')),
             'idle'                       => (string)($root->stats()->has('engine_idle') ? Formatter::duration()->human($root->stats()->get('engine_idle')->get(), 'standart') : '0' . trans('front.second_short')),
             'stop'                       => (string)($root->stats()->has('stop_duration') ? Formatter::duration()->human($root->stats()->get('stop_duration')->get(), 'standart') : '0' . trans('front.second_short')),
@@ -465,6 +509,36 @@ class TripSummaryReport extends DeviceHistoryReport
                         continue; // Skip this trip if we can't get positions
                     }
                     
+                    // Filter trips: Only include trips that START within the date range
+                    // This prevents trips starting before the start date or after the end date from being included
+                    if ($startPos && isset($startPos->time)) {
+                        try {
+                            // Ensure dates are normalized for comparison
+                            $rangeStart = $this->normalizeDateTimeForQuery($dateFrom, true);
+                            $rangeEnd = $this->normalizeDateTimeForQuery($dateTo, false);
+                            
+                            // Compare trip start time with date range using Carbon for accurate comparison
+                            $tripStart = Carbon::parse($startPos->time);
+                            $rangeStartCarbon = Carbon::parse($rangeStart);
+                            $rangeEndCarbon = Carbon::parse($rangeEnd);
+                            
+                            // Skip trip if it starts before the date range start or after the date range end
+                            if ($tripStart->lt($rangeStartCarbon) || $tripStart->gt($rangeEndCarbon)) {
+                                continue;
+                            }
+                        } catch (\Exception $e) {
+                            // If date comparison fails, log warning but include the trip to avoid data loss
+                            Log::warning('Error comparing trip start time with date range in getDeviceTrips: ' . $e->getMessage(), [
+                                'trip_start' => $startPos->time ?? null,
+                                'date_from' => $dateFrom ?? null,
+                                'date_to' => $dateTo ?? null,
+                            ]);
+                        }
+                    } else {
+                        // Skip trip if we can't determine start time
+                        continue;
+                    }
+                    
                     $tripDistance = 0;
                     try {
                         if ($group->stats()->has('distance')) {
@@ -587,14 +661,14 @@ class TripSummaryReport extends DeviceHistoryReport
                     }
                     
                     $tripRow = [
-                        'start_time'             => (string)($startPos && isset($startPos->time) ? Formatter::dtime()->human($startPos->time) : '-'),
+                        'start_time'             => (string)($startPos && isset($startPos->time) ? $this->formatDateTime($startPos->time) : '-'),
                         'start_time_raw'         => (string)($startPos && isset($startPos->time) ? $startPos->time : ''),
                         'start_location'         => (string)$startLocation,
                         'start_odometer'         => (string)$startOdometer,
                         'start_coordinate'       => (string)($startPos && isset($startPos->latitude) && isset($startPos->longitude) ? "({$startPos->latitude}, {$startPos->longitude})" : '-'),
                         'start_lat'              => ($startPos && isset($startPos->latitude)) ? (float)$startPos->latitude : null,
                         'start_lng'              => ($startPos && isset($startPos->longitude)) ? (float)$startPos->longitude : null,
-                        'end_time'               => (string)($endPos && isset($endPos->time) ? Formatter::dtime()->human($endPos->time) : '-'),
+                        'end_time'               => (string)($endPos && isset($endPos->time) ? $this->formatDateTime($endPos->time) : '-'),
                         'end_time_raw'           => (string)($endPos && isset($endPos->time) ? $endPos->time : ''),
                         'end_location'           => (string)$endLocation,
                         'end_odometer'           => (string)$endOdometer,
@@ -831,7 +905,7 @@ class TripSummaryReport extends DeviceHistoryReport
                         }
                     }
                 } catch (\Exception $e) {
-                    \Log::warning('Error processing group in getTripHistoryData: ' . $e->getMessage());
+                    Log::warning('Error processing group in getTripHistoryData: ' . $e->getMessage());
                     continue;
                 }
             }
@@ -879,7 +953,7 @@ class TripSummaryReport extends DeviceHistoryReport
                     }
                 }
             } catch (\Exception $e) {
-                \Log::warning('Error getting positions from group stats: ' . $e->getMessage());
+                Log::warning('Error getting positions from group stats: ' . $e->getMessage());
             }
             
             // If no positions from group, query directly from database for the full trip period
@@ -930,7 +1004,7 @@ class TripSummaryReport extends DeviceHistoryReport
                 $startPos = $matchingGroup->getStartPosition();
                 $endPos = $matchingGroup->getEndPosition();
             } catch (\Exception $e) {
-                \Log::warning('Error getting positions for metadata: ' . $e->getMessage());
+                Log::warning('Error getting positions for metadata: ' . $e->getMessage());
             }
             
             $startLocation = '-';
@@ -941,7 +1015,7 @@ class TripSummaryReport extends DeviceHistoryReport
                 $startLocation = is_string($startLocation) ? $startLocation : '-';
                 $endLocation = is_string($endLocation) ? $endLocation : '-';
             } catch (\Exception $e) {
-                \Log::warning('Error getting locations for metadata: ' . $e->getMessage());
+                Log::warning('Error getting locations for metadata: ' . $e->getMessage());
             }
             
             // Safely get metadata values
@@ -966,12 +1040,12 @@ class TripSummaryReport extends DeviceHistoryReport
             
             try {
                 if ($startPos && isset($startPos->time)) {
-                    $tripMetadata['start_time'] = Formatter::dtime()->human($startPos->time);
+                    $tripMetadata['start_time'] = $this->formatDateTime($startPos->time);
                     $tripMetadata['start_lat'] = isset($startPos->latitude) ? (float)$startPos->latitude : null;
                     $tripMetadata['start_lng'] = isset($startPos->longitude) ? (float)$startPos->longitude : null;
                 }
                 if ($endPos && isset($endPos->time)) {
-                    $tripMetadata['end_time'] = Formatter::dtime()->human($endPos->time);
+                    $tripMetadata['end_time'] = $this->formatDateTime($endPos->time);
                     $tripMetadata['end_lat'] = isset($endPos->latitude) ? (float)$endPos->latitude : null;
                     $tripMetadata['end_lng'] = isset($endPos->longitude) ? (float)$endPos->longitude : null;
                 }
@@ -1199,6 +1273,28 @@ class TripSummaryReport extends DeviceHistoryReport
     }
 
     /**
+     * Format datetime string to Y-m-d H:i:s format
+     * 
+     * @param string|null $datetime The datetime string to format
+     * @return string Formatted datetime string or '-' if invalid
+     */
+    protected function formatDateTime($datetime)
+    {
+        if (empty($datetime)) {
+            return '-';
+        }
+
+        try {
+            return Carbon::parse($datetime)->format('Y-m-d H:i:s');
+        } catch (\Exception $e) {
+            Log::warning('Error formatting datetime in formatDateTime: ' . $e->getMessage(), [
+                'datetime' => $datetime
+            ]);
+            return '-';
+        }
+    }
+
+    /**
      * Get first ignition on time and location
      */
     protected function getFirstIgnitionOn($root)
@@ -1207,7 +1303,7 @@ class TripSummaryReport extends DeviceHistoryReport
             return ['time' => '-', 'location' => '-'];
         }
 
-        $time     = Formatter::dtime()->human($root->getStartPosition()->time);
+        $time     = $this->formatDateTime($root->getStartPosition()->time);
         $location = $this->getLocation($root->getStartPosition());
 
         // Ensure location is string (getLocation returns HTML string)
@@ -1228,7 +1324,7 @@ class TripSummaryReport extends DeviceHistoryReport
             return ['time' => '-', 'location' => '-'];
         }
 
-        $time     = Formatter::dtime()->human($root->getEndPosition()->time);
+        $time     = $this->formatDateTime($root->getEndPosition()->time);
         $location = $this->getLocation($root->getEndPosition());
 
         // Ensure location is string (getLocation returns HTML string)
@@ -1437,6 +1533,14 @@ class TripSummaryReport extends DeviceHistoryReport
 
     /**
      * Get odometer value from position
+     * 
+     * Odometer values can come from:
+     * 1. Position's odometer property (set by AppendOdometer action from device sensor)
+     * 2. Position parameters (getParameter/hasParameter methods)
+     * 3. Position's other array (raw GPS data)
+     * 
+     * Start Odometer: The cumulative distance reading at the start of a trip
+     * End Odometer: The cumulative distance reading at the end of a trip
      */
     protected function getOdometerValue($position)
     {
@@ -1447,54 +1551,68 @@ class TripSummaryReport extends DeviceHistoryReport
         $value = null;
         $valueInMeters = false;
 
-        $meterKeys = ['totaldistance', 'totalDistance', 'distance', 'metric.odometer'];
-        $kilometerKeys = ['odometer', 'odometer_value', 'odometer_km', 'mileage'];
+        // First, check if position has odometer property (set by AppendOdometer action)
+        // This is the most reliable source as it comes from configured device sensors
+        if (isset($position->odometer) && $position->odometer !== null && $position->odometer !== '') {
+            $value = $position->odometer;
+            // Odometer from sensor is typically already in kilometers
+            $valueInMeters = false;
+        }
 
-        $hasParameterMethod = method_exists($position, 'hasParameter');
-        $getParameterMethod = method_exists($position, 'getParameter');
+        // If not found, check position parameters
+        if ($value === null) {
+            $meterKeys = ['totaldistance', 'totalDistance', 'distance', 'metric.odometer'];
+            $kilometerKeys = ['odometer', 'odometer_value', 'odometer_km', 'mileage'];
 
-        if ($hasParameterMethod && $getParameterMethod) {
-            foreach ($meterKeys as $key) {
-                if ($position->hasParameter($key)) {
-                    $value = $position->getParameter($key);
-                    $valueInMeters = true;
-                    break;
-                }
-            }
+            $hasParameterMethod = method_exists($position, 'hasParameter');
+            $getParameterMethod = method_exists($position, 'getParameter');
 
-            if ($value === null) {
-                foreach ($kilometerKeys as $key) {
+            if ($hasParameterMethod && $getParameterMethod) {
+                foreach ($meterKeys as $key) {
                     if ($position->hasParameter($key)) {
                         $value = $position->getParameter($key);
+                        $valueInMeters = true;
                         break;
                     }
                 }
-            }
-        }
 
-        if ($value === null && isset($position->other) && is_array($position->other)) {
-            foreach ($meterKeys as $key) {
-                if (array_key_exists($key, $position->other)) {
-                    $value = $position->other[$key];
-                    $valueInMeters = true;
-                    break;
+                if ($value === null) {
+                    foreach ($kilometerKeys as $key) {
+                        if ($position->hasParameter($key)) {
+                            $value = $position->getParameter($key);
+                            break;
+                        }
+                    }
                 }
             }
 
-            if ($value === null) {
-                foreach ($kilometerKeys as $key) {
+            // If still not found, check position's other array (raw GPS data)
+            if ($value === null && isset($position->other) && is_array($position->other)) {
+                foreach ($meterKeys as $key) {
                     if (array_key_exists($key, $position->other)) {
                         $value = $position->other[$key];
+                        $valueInMeters = true;
                         break;
+                    }
+                }
+
+                if ($value === null) {
+                    foreach ($kilometerKeys as $key) {
+                        if (array_key_exists($key, $position->other)) {
+                            $value = $position->other[$key];
+                            break;
+                        }
                     }
                 }
             }
         }
 
+        // If no value found, return '-'
         if ($value === null || $value === '') {
             return '-';
         }
 
+        // Clean and validate numeric value
         if (!is_numeric($value)) {
             $value = preg_replace('/[^0-9.\-]/', '', (string)$value);
         }
@@ -1505,10 +1623,12 @@ class TripSummaryReport extends DeviceHistoryReport
 
         $numericValue = (float)$value;
 
+        // Convert from meters to kilometers if needed
         if ($valueInMeters) {
             $numericValue = $numericValue / 1000;
         }
 
+        // Validate non-negative
         if ($numericValue < 0) {
             return '-';
         }
@@ -1776,6 +1896,28 @@ class TripSummaryReport extends DeviceHistoryReport
             'overspeed_count',
         ]));
 
+        // Track earliest start and latest end positions across all devices for working days calculation
+        try {
+            $startPos = $data['root']->getStartPosition();
+            $endPos = $data['root']->getEndPosition();
+            
+            if ($startPos && isset($startPos->time)) {
+                if (!isset($this->earliestStartPosition) || 
+                    Carbon::parse($startPos->time)->lt(Carbon::parse($this->earliestStartPosition->time))) {
+                    $this->earliestStartPosition = $startPos;
+                }
+            }
+            
+            if ($endPos && isset($endPos->time)) {
+                if (!isset($this->latestEndPosition) || 
+                    Carbon::parse($endPos->time)->gt(Carbon::parse($this->latestEndPosition->time))) {
+                    $this->latestEndPosition = $endPos;
+                }
+            }
+        } catch (\Exception $e) {
+            Log::warning('Error tracking start/end positions in generateDevice: ' . $e->getMessage());
+        }
+
         // Get table data with device context
         $tableData = $this->getTable($data);
 
@@ -1792,6 +1934,10 @@ class TripSummaryReport extends DeviceHistoryReport
     protected function generate()
     {
         $this->group = new Group('report');
+        
+        // Initialize position tracking for working days calculation
+        $this->earliestStartPosition = null;
+        $this->latestEndPosition = null;
 
         // Load devices with company and branch relationships for better performance
         $this->getDevicesQuery()
@@ -1857,9 +2003,121 @@ class TripSummaryReport extends DeviceHistoryReport
             // Get aggregated totals from $this->group
             $aggregatedTotals = $this->getTotals($this->group);
             
+            // Calculate time totals from aggregated group stats
+            $this->calculateTimeTotals();
+            
             // Store totals for use in view
             $this->totals = $aggregatedTotals;
         }
+    }
+
+    /**
+     * Calculate formatted time totals from aggregated group stats
+     * Stores totals in $this->timeTotals property for access by view
+     */
+    protected function calculateTimeTotals()
+    {
+        if (!isset($this->group) || !$this->group) {
+            $this->timeTotals = [
+                'running' => '0' . trans('front.second_short'),
+                'stop' => '0' . trans('front.second_short'),
+                'work' => '0' . trans('front.second_short'),
+                'idle' => '0' . trans('front.second_short'),
+                'inactive' => '0' . trans('front.second_short'),
+                'working_days' => '0',
+            ];
+            return;
+        }
+
+        try {
+            // Get raw time values in seconds from aggregated stats
+            $driveDuration = $this->group->stats()->has('drive_duration') 
+                ? $this->group->stats()->get('drive_duration')->get() 
+                : 0;
+            
+            $stopDuration = $this->group->stats()->has('stop_duration') 
+                ? $this->group->stats()->get('stop_duration')->get() 
+                : 0;
+            
+            $engineWork = $this->group->stats()->has('engine_work') 
+                ? $this->group->stats()->get('engine_work')->get() 
+                : 0;
+            
+            $engineIdle = $this->group->stats()->has('engine_idle') 
+                ? $this->group->stats()->get('engine_idle')->get() 
+                : 0;
+            
+            // Calculate inactive: duration - (drive_duration + stop_duration + engine_idle)
+            $totalDuration = $this->group->stats()->has('duration') 
+                ? $this->group->stats()->get('duration')->get() 
+                : 0;
+            
+            $activeDuration = $driveDuration + $stopDuration + $engineIdle;
+            $inactiveDuration = $totalDuration - $activeDuration;
+            
+            // Ensure inactive is not negative
+            if ($inactiveDuration < 0) {
+                $inactiveDuration = 0;
+            }
+            
+            // Calculate total working days from tracked earliest start and latest end positions
+            $workingDays = 0;
+            if (isset($this->earliestStartPosition) && isset($this->latestEndPosition) && 
+                isset($this->earliestStartPosition->time) && isset($this->latestEndPosition->time)) {
+                try {
+                    $startDate = Carbon::parse($this->earliestStartPosition->time)->startOfDay();
+                    $endDate = Carbon::parse($this->latestEndPosition->time)->startOfDay();
+                    $days = $startDate->diffInDays($endDate) + 1;
+                    $workingDays = round($days, 1);
+                } catch (\Exception $e) {
+                    Log::warning('Error calculating working days from tracked positions: ' . $e->getMessage());
+                    $workingDays = 0;
+                }
+            }
+            
+            // Format each time value using Formatter::duration()->human() with 'standart' format
+            $this->timeTotals = [
+                'running' => Formatter::duration()->human($driveDuration, 'standart'),
+                'stop' => Formatter::duration()->human($stopDuration, 'standart'),
+                'work' => Formatter::duration()->human($engineWork, 'standart'),
+                'idle' => Formatter::duration()->human($engineIdle, 'standart'),
+                'inactive' => Formatter::duration()->human($inactiveDuration, 'standart'),
+                'working_days' => (string)$workingDays,
+            ];
+        } catch (\Exception $e) {
+            Log::warning('Error calculating time totals in calculateTimeTotals: ' . $e->getMessage());
+            // Default to zeros on error
+            $this->timeTotals = [
+                'running' => '0' . trans('front.second_short'),
+                'stop' => '0' . trans('front.second_short'),
+                'work' => '0' . trans('front.second_short'),
+                'idle' => '0' . trans('front.second_short'),
+                'inactive' => '0' . trans('front.second_short'),
+                'working_days' => '0',
+            ];
+        }
+    }
+
+    /**
+     * Get formatted time totals for display in view
+     * 
+     * @return array Array with keys: running, stop, work, idle, inactive, working_days
+     */
+    public function getTimeTotals()
+    {
+        if (!isset($this->timeTotals)) {
+            // If not calculated yet, return defaults
+            return [
+                'running' => '0' . trans('front.second_short'),
+                'stop' => '0' . trans('front.second_short'),
+                'work' => '0' . trans('front.second_short'),
+                'idle' => '0' . trans('front.second_short'),
+                'inactive' => '0' . trans('front.second_short'),
+                'working_days' => '0',
+            ];
+        }
+        
+        return $this->timeTotals;
     }
 }
 
