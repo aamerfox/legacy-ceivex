@@ -372,6 +372,16 @@ class TripSummaryReport extends DeviceHistoryReport
             ];
         }
 
+        // Validate data structure before accessing
+        if (!is_array($data) || !isset($data['groups']) || !is_object($data['groups'])) {
+            // Invalid data structure, return empty trips
+            return [
+                'status' => 1,
+                'message' => 'No data found',
+                'trips' => []
+            ];
+        }
+
         // Get all groups
         $groups = $data['groups']->all();
 
@@ -498,6 +508,21 @@ class TripSummaryReport extends DeviceHistoryReport
             $this->date_from = $originalDateFrom;
             $this->date_to = $originalDateTo;
             
+            return [
+                'status' => 1,
+                'message' => 'No data found',
+                'positions' => [],
+                'trip_metadata' => null
+            ];
+        }
+
+        // Validate data structure before accessing
+        if (!is_array($data) || !isset($data['groups']) || !is_object($data['groups'])) {
+            // Restore original date range
+            $this->date_from = $originalDateFrom;
+            $this->date_to = $originalDateTo;
+            
+            // Invalid data structure, return empty data
             return [
                 'status' => 1,
                 'message' => 'No data found',
