@@ -327,6 +327,9 @@ class TripSummaryReport extends DeviceHistoryReport
      */
     public function getDeviceTrips($deviceId, $dateFrom = null, $dateTo = null)
     {
+        $originalDateFrom = null;
+        $originalDateTo = null;
+        
         try {
             // Get device
             $device = $this->getDevicesQuery()->find($deviceId);
@@ -354,23 +357,50 @@ class TripSummaryReport extends DeviceHistoryReport
                 $dateFrom = $this->normalizeDateTimeForQuery($dateFrom, true);  // true = start of day
                 $dateTo = $this->normalizeDateTimeForQuery($dateTo, false);     // false = end of day
             } catch (\Exception $e) {
-                \Log::error('Error normalizing dates in getDeviceTrips: ' . $e->getMessage());
+                Log::error('Error normalizing dates in getDeviceTrips: ' . $e->getMessage());
                 // Use current date range as fallback
                 $dateFrom = $dateFrom ?: date('Y-m-d 00:00:00');
                 $dateTo = $dateTo ?: date('Y-m-d 23:59:59');
+            }
+
+            // Validate dates are not empty
+            if (empty($dateFrom) || empty($dateTo)) {
+                return [
+                    'status' => 0,
+                    'message' => 'Invalid date range provided',
+                    'trips' => []
+                ];
             }
 
             // Store current device
             $this->currentDevice = $device;
             
             // Temporarily update date range for this device query
-            $originalDateFrom = $this->date_from;
-            $originalDateTo = $this->date_to;
+            $originalDateFrom = $this->date_from ?? null;
+            $originalDateTo = $this->date_to ?? null;
             $this->date_from = $dateFrom;
             $this->date_to = $dateTo;
 
             // Get device history data
-            $data = $this->getDeviceHistoryData($device);
+            try {
+                $data = $this->getDeviceHistoryData($device);
+            } catch (\Exception $e) {
+                // Restore original date range
+                $this->date_from = $originalDateFrom;
+                $this->date_to = $originalDateTo;
+                
+                Log::error('Error getting device history data in getDeviceTrips: ' . $e->getMessage(), [
+                    'device_id' => $deviceId,
+                    'date_from' => $dateFrom,
+                    'date_to' => $dateTo,
+                ]);
+                
+                return [
+                    'status' => 0,
+                    'message' => 'Error loading device history: ' . $e->getMessage(),
+                    'trips' => []
+                ];
+            }
 
             if ($this->isEmptyResult($data)) {
                 // Restore original date range
@@ -398,7 +428,19 @@ class TripSummaryReport extends DeviceHistoryReport
                 ];
             }
 
-            // Get all groups
+            // Get all groups - check if method exists
+            if (!method_exists($data['groups'], 'all')) {
+                // Restore original date range
+                $this->date_from = $originalDateFrom;
+                $this->date_to = $originalDateTo;
+                
+                return [
+                    'status' => 1,
+                    'message' => 'No data found',
+                    'trips' => []
+                ];
+            }
+
             $groups = $data['groups']->all();
 
             // Build trip rows
@@ -406,67 +448,190 @@ class TripSummaryReport extends DeviceHistoryReport
             $cumulativeDistance = 0;
 
             foreach ($groups as $group) {
-                if ($group->getKey() === 'drive') {
-                    // Get trip data
-                    $startPos = $group->getStartPosition();
-                    $endPos   = $group->getEndPosition();
+                try {
+                    if (!is_object($group) || !method_exists($group, 'getKey') || $group->getKey() !== 'drive') {
+                        continue;
+                    }
                     
-                    $tripDistance = $group->stats()->has('distance') ? $group->stats()->get('distance')->get() : 0;
+                    // Get trip data
+                    $startPos = null;
+                    $endPos = null;
+                    
+                    try {
+                        $startPos = $group->getStartPosition();
+                        $endPos = $group->getEndPosition();
+                    } catch (\Exception $e) {
+                        Log::warning('Error getting positions from group in getDeviceTrips: ' . $e->getMessage());
+                        continue; // Skip this trip if we can't get positions
+                    }
+                    
+                    $tripDistance = 0;
+                    try {
+                        if ($group->stats()->has('distance')) {
+                            $tripDistance = $group->stats()->get('distance')->get();
+                        }
+                    } catch (\Exception $e) {
+                        Log::warning('Error getting distance from group stats: ' . $e->getMessage());
+                    }
                     $cumulativeDistance += $tripDistance;
                     
                     // Get driver from group
-                    $tripDriver = $this->getDriverFromGroup($group, $device);
+                    $tripDriver = 'No Dr';
+                    try {
+                        $tripDriver = $this->getDriverFromGroup($group, $device) ?? 'No Dr';
+                    } catch (\Exception $e) {
+                        Log::warning('Error getting driver from group: ' . $e->getMessage());
+                    }
                     
                     // Get odometer values
-                    $startOdometer = $this->getOdometerValue($startPos);
-                    $endOdometer = $this->getOdometerValue($endPos);
+                    $startOdometer = '-';
+                    $endOdometer = '-';
+                    try {
+                        $startOdometer = $this->getOdometerValue($startPos) ?? '-';
+                        $endOdometer = $this->getOdometerValue($endPos) ?? '-';
+                    } catch (\Exception $e) {
+                        Log::warning('Error getting odometer values: ' . $e->getMessage());
+                    }
                     
                     // Build trip row
-                    $startLocation = $startPos ? $this->getLocation($startPos) : '-';
-                    $endLocation = $endPos ? $this->getLocation($endPos) : '-';
+                    $startLocation = '-';
+                    $endLocation = '-';
+                    try {
+                        $startLocation = $startPos ? $this->getLocation($startPos) : '-';
+                        $endLocation = $endPos ? $this->getLocation($endPos) : '-';
+                        $startLocation = is_string($startLocation) ? $startLocation : '-';
+                        $endLocation = is_string($endLocation) ? $endLocation : '-';
+                    } catch (\Exception $e) {
+                        Log::warning('Error getting locations: ' . $e->getMessage());
+                    }
                     
                     // Get status color for this trip
-                    $statusColor = $this->getTripStatusColor($group, $device);
+                    $statusColor = '#000000';
+                    try {
+                        $statusColor = $this->getTripStatusColor($group, $device);
+                    } catch (\Exception $e) {
+                        Log::warning('Error getting trip status color: ' . $e->getMessage());
+                    }
+                    
+                    // Safely get stats values
+                    $running = '0' . trans('front.second_short');
+                    $idle = '0' . trans('front.second_short');
+                    $stop = '0' . trans('front.second_short');
+                    $inactive = '0' . trans('front.second_short');
+                    $work = '0' . trans('front.second_short');
+                    $distance = '0';
+                    $speedAvg = 0;
+                    $speedMax = 0;
+                    $overSpeed = 0;
+                    $runningVsStop = ['running_percent' => 0, 'stop_percent' => 0];
+                    
+                    try {
+                        if ($group->stats()->has('distance')) {
+                            $distance = $group->stats()->human('distance');
+                        }
+                        if ($group->stats()->has('drive_duration')) {
+                            $running = Formatter::duration()->human($group->stats()->get('drive_duration')->get(), 'standart');
+                        }
+                        if ($group->stats()->has('engine_idle')) {
+                            $idle = Formatter::duration()->human($group->stats()->get('engine_idle')->get(), 'standart');
+                        }
+                        if ($group->stats()->has('stop_duration')) {
+                            $stop = Formatter::duration()->human($group->stats()->get('stop_duration')->get(), 'standart');
+                        }
+                        if ($group->stats()->has('engine_work')) {
+                            $work = Formatter::duration()->human($group->stats()->get('engine_work')->get(), 'standart');
+                        }
+                        if ($group->stats()->has('speed_avg')) {
+                            $speedAvg = round($group->stats()->get('speed_avg')->get());
+                        }
+                        if ($group->stats()->has('speed_max')) {
+                            $speedMax = round($group->stats()->get('speed_max')->get());
+                        }
+                        if ($group->stats()->has('overspeed_count')) {
+                            $overSpeed = $group->stats()->get('overspeed_count')->get();
+                        }
+                        $runningVsStop = $this->calculateRunningVsStop($group);
+                        $inactive = $this->calculateInactiveForGroup($group) ?? '0' . trans('front.second_short');
+                    } catch (\Exception $e) {
+                        Log::warning('Error getting group stats: ' . $e->getMessage());
+                    }
+                    
+                    // Get column status colors
+                    $runningColor = '#00FF00';
+                    $idleColor = '#FFFF00';
+                    $stopColor = '#FF0000';
+                    $inactiveColor = '#0000FF';
+                    try {
+                        $runningColor = $this->getColumnStatusColor('running', '', $group, $device);
+                        $idleColor = $this->getColumnStatusColor('idle', '', $group, $device);
+                        $stopColor = $this->getColumnStatusColor('stop', '', $group, $device);
+                        $inactiveColor = $this->getColumnStatusColor('inactive', '', $group, $device);
+                    } catch (\Exception $e) {
+                        Log::warning('Error getting column status colors: ' . $e->getMessage());
+                    }
+                    
+                    // Get alerts count
+                    $alerts = 0;
+                    try {
+                        $alerts = $this->getAlertsCountForTrip($device, $startPos, $endPos) ?? 0;
+                    } catch (\Exception $e) {
+                        Log::warning('Error getting alerts count: ' . $e->getMessage());
+                    }
+                    
+                    // Get trip history URL
+                    $showPath = '';
+                    try {
+                        $showPath = $this->getTripHistoryUrl($device, $startPos ? $startPos->time : '', $endPos ? $endPos->time : '') ?? '';
+                    } catch (\Exception $e) {
+                        Log::warning('Error getting trip history URL: ' . $e->getMessage());
+                    }
                     
                     $tripRow = [
-                        'start_time'             => (string)($startPos ? Formatter::dtime()->human($startPos->time) : '-'),
-                        'start_time_raw'         => (string)($startPos ? $startPos->time : ''),
-                        'start_location'         => (string)(is_string($startLocation) ? $startLocation : '-'),
-                        'start_odometer'         => (string)($startOdometer ?? '-'),
-                        'start_coordinate'       => (string)($startPos ? "({$startPos->latitude}, {$startPos->longitude})" : '-'),
-                        'start_lat'              => $startPos ? (float)$startPos->latitude : null,
-                        'start_lng'              => $startPos ? (float)$startPos->longitude : null,
-                        'end_time'               => (string)($endPos ? Formatter::dtime()->human($endPos->time) : '-'),
-                        'end_time_raw'           => (string)($endPos ? $endPos->time : ''),
-                        'end_location'           => (string)(is_string($endLocation) ? $endLocation : '-'),
-                        'end_odometer'           => (string)($endOdometer ?? '-'),
-                        'end_coordinate'         => (string)($endPos ? "({$endPos->latitude}, {$endPos->longitude})" : '-'),
-                        'end_lat'                => $endPos ? (float)$endPos->latitude : null,
-                        'end_lng'                => $endPos ? (float)$endPos->longitude : null,
-                        'driver'                 => (string)($tripDriver ?? 'No Dr'),
-                        'distance'               => (string)($group->stats()->has('distance') ? $group->stats()->human('distance') : '0'),
+                        'start_time'             => (string)($startPos && isset($startPos->time) ? Formatter::dtime()->human($startPos->time) : '-'),
+                        'start_time_raw'         => (string)($startPos && isset($startPos->time) ? $startPos->time : ''),
+                        'start_location'         => (string)$startLocation,
+                        'start_odometer'         => (string)$startOdometer,
+                        'start_coordinate'       => (string)($startPos && isset($startPos->latitude) && isset($startPos->longitude) ? "({$startPos->latitude}, {$startPos->longitude})" : '-'),
+                        'start_lat'              => ($startPos && isset($startPos->latitude)) ? (float)$startPos->latitude : null,
+                        'start_lng'              => ($startPos && isset($startPos->longitude)) ? (float)$startPos->longitude : null,
+                        'end_time'               => (string)($endPos && isset($endPos->time) ? Formatter::dtime()->human($endPos->time) : '-'),
+                        'end_time_raw'           => (string)($endPos && isset($endPos->time) ? $endPos->time : ''),
+                        'end_location'           => (string)$endLocation,
+                        'end_odometer'           => (string)$endOdometer,
+                        'end_coordinate'         => (string)($endPos && isset($endPos->latitude) && isset($endPos->longitude) ? "({$endPos->latitude}, {$endPos->longitude})" : '-'),
+                        'end_lat'                => ($endPos && isset($endPos->latitude)) ? (float)$endPos->latitude : null,
+                        'end_lng'                => ($endPos && isset($endPos->longitude)) ? (float)$endPos->longitude : null,
+                        'driver'                 => (string)$tripDriver,
+                        'distance'               => (string)$distance,
                         'total_distance'         => (string)(Formatter::distance()->human($cumulativeDistance)),
-                        'running_vs_stop'        => $this->calculateRunningVsStop($group),
-                        'running'                => (string)($group->stats()->has('drive_duration') ? Formatter::duration()->human($group->stats()->get('drive_duration')->get(), 'standart') : '0' . trans('front.second_short')),
-                        'running_color'         => (string)$this->getColumnStatusColor('running', '', $group, $device),
-                        'idle'                   => (string)($group->stats()->has('engine_idle') ? Formatter::duration()->human($group->stats()->get('engine_idle')->get(), 'standart') : '0' . trans('front.second_short')),
-                        'idle_color'             => (string)$this->getColumnStatusColor('idle', '', $group, $device),
-                        'stop'                   => (string)($group->stats()->has('stop_duration') ? Formatter::duration()->human($group->stats()->get('stop_duration')->get(), 'standart') : '0' . trans('front.second_short')),
-                        'stop_color'            => (string)$this->getColumnStatusColor('stop', '', $group, $device),
-                        'inactive'               => (string)($this->calculateInactiveForGroup($group) ?? '0' . trans('front.second_short')),
-                        'inactive_color'        => (string)$this->getColumnStatusColor('inactive', '', $group, $device),
-                        'work'                   => (string)($group->stats()->has('engine_work') ? Formatter::duration()->human($group->stats()->get('engine_work')->get(), 'standart') : '0' . trans('front.second_short')),
-                        'speed_avg'              => (int)($group->stats()->has('speed_avg') ? round($group->stats()->get('speed_avg')->get()) : 0),
-                        'speed_max'              => (int)($group->stats()->has('speed_max') ? round($group->stats()->get('speed_max')->get()) : 0),
+                        'running_vs_stop'        => $runningVsStop,
+                        'running'                => (string)$running,
+                        'running_color'         => (string)$runningColor,
+                        'idle'                   => (string)$idle,
+                        'idle_color'             => (string)$idleColor,
+                        'stop'                   => (string)$stop,
+                        'stop_color'            => (string)$stopColor,
+                        'inactive'               => (string)$inactive,
+                        'inactive_color'        => (string)$inactiveColor,
+                        'work'                   => (string)$work,
+                        'speed_avg'              => (int)$speedAvg,
+                        'speed_max'              => (int)$speedMax,
                         'cost_based_on_distance' => 'NA',
                         'cost_based_on_duration' => 'NA',
-                        'over_speed'             => (int)($group->stats()->has('overspeed_count') ? $group->stats()->get('overspeed_count')->get() : 0),
-                        'alerts'                 => (int)($this->getAlertsCountForTrip($device, $startPos, $endPos) ?? 0),
-                        'show_path'              => (string)($this->getTripHistoryUrl($device, $startPos ? $startPos->time : '', $endPos ? $endPos->time : '') ?? ''),
+                        'over_speed'             => (int)$overSpeed,
+                        'alerts'                 => (int)$alerts,
+                        'show_path'              => (string)$showPath,
                         'status_color'           => (string)$statusColor,
                     ];
                     
                     $tripRows[] = $tripRow;
+                } catch (\Exception $e) {
+                    // Log error but continue processing other trips
+                    Log::warning('Error processing trip in getDeviceTrips: ' . $e->getMessage(), [
+                        'device_id' => $deviceId,
+                        'group_key' => is_object($group) && method_exists($group, 'getKey') ? $group->getKey() : 'unknown',
+                    ]);
+                    continue; // Skip this trip and continue with next
                 }
             }
 
@@ -481,14 +646,14 @@ class TripSummaryReport extends DeviceHistoryReport
             ];
         } catch (\Exception $e) {
             // Restore original date range in case of error
-            if (isset($originalDateFrom)) {
+            if ($originalDateFrom !== null) {
                 $this->date_from = $originalDateFrom;
             }
-            if (isset($originalDateTo)) {
+            if ($originalDateTo !== null) {
                 $this->date_to = $originalDateTo;
             }
             
-            \Log::error('Error in getDeviceTrips: ' . $e->getMessage(), [
+            Log::error('Error in getDeviceTrips: ' . $e->getMessage(), [
                 'trace' => $e->getTraceAsString(),
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
@@ -513,194 +678,363 @@ class TripSummaryReport extends DeviceHistoryReport
      */
     public function getTripHistoryData($deviceId, $startTime, $endTime)
     {
-        // Get device
-        $device = $this->getDevicesQuery()->find($deviceId);
+        $originalDateFrom = null;
+        $originalDateTo = null;
         
-        if (!$device) {
-            return [
-                'status' => 0,
-                'message' => 'Device not found',
-                'positions' => [],
-                'trip_metadata' => null
-            ];
-        }
-
-        // Normalize times to ensure proper format
-        $startTime = $this->normalizeDateTimeForQuery($startTime, true);
-        $endTime = $this->normalizeDateTimeForQuery($endTime, false);
-
-        // Store current device
-        $this->currentDevice = $device;
-        
-        // Temporarily update date range for this device query
-        $originalDateFrom = $this->date_from;
-        $originalDateTo = $this->date_to;
-        $this->date_from = $startTime;
-        $this->date_to = $endTime;
-
-        // Get device history data
-        $data = $this->getDeviceHistoryData($device);
-
-        if ($this->isEmptyResult($data)) {
-            // Restore original date range
-            $this->date_from = $originalDateFrom;
-            $this->date_to = $originalDateTo;
-            
-            return [
-                'status' => 1,
-                'message' => 'No data found',
-                'positions' => [],
-                'trip_metadata' => null
-            ];
-        }
-
-        // Validate data structure before accessing
-        if (!is_array($data) || !isset($data['groups']) || !is_object($data['groups'])) {
-            // Restore original date range
-            $this->date_from = $originalDateFrom;
-            $this->date_to = $originalDateTo;
-            
-            // Invalid data structure, return empty data
-            return [
-                'status' => 1,
-                'message' => 'No data found',
-                'positions' => [],
-                'trip_metadata' => null
-            ];
-        }
-
-        // Get all groups
-        $groups = $data['groups']->all();
-
-        // Find the matching trip (drive group) by comparing start/end times
-        $matchingGroup = null;
-        foreach ($groups as $group) {
-            if ($group->getKey() === 'drive') {
-                $startPos = $group->getStartPosition();
-                $endPos = $group->getEndPosition();
-                
-                if ($startPos && $endPos) {
-                    // Compare times (allow small tolerance for rounding differences)
-                    $groupStartTime = $startPos->time;
-                    $groupEndTime = $endPos->time;
-                    
-                    // Check if times match (within 1 second tolerance)
-                    $startDiff = abs(strtotime($groupStartTime) - strtotime($startTime));
-                    $endDiff = abs(strtotime($groupEndTime) - strtotime($endTime));
-                    
-                    if ($startDiff <= 1 && $endDiff <= 1) {
-                        $matchingGroup = $group;
-                        break;
-                    }
-                }
+        try {
+            // Validate input parameters
+            if (empty($deviceId) || empty($startTime) || empty($endTime)) {
+                return [
+                    'status' => 0,
+                    'message' => 'Device ID, start time, and end time are required',
+                    'positions' => [],
+                    'trip_metadata' => null
+                ];
             }
-        }
-
-        if (!$matchingGroup) {
-            // Restore original date range
-            $this->date_from = $originalDateFrom;
-            $this->date_to = $originalDateTo;
             
-            return [
-                'status' => 1,
-                'message' => 'Trip not found',
-                'positions' => [],
-                'trip_metadata' => null
-            ];
-        }
-
-        // Get positions from the group first (if Positions action collected them)
-        $positions = [];
-        if ($matchingGroup->stats()->has('positions')) {
-            $rawPositions = $matchingGroup->getStat('positions')->value();
+            // Get device
+            $device = $this->getDevicesQuery()->find($deviceId);
             
-            if ($rawPositions && count($rawPositions) > 0) {
-                foreach ($rawPositions as $position) {
-                    $positions[] = [
-                        'lat' => (float)$position->latitude,
-                        'lng' => (float)$position->longitude,
-                        'time' => Formatter::time()->convert($position->time),
-                        'speed' => Formatter::speed()->format($device->getSpeed($position)),
-                        'altitude' => Formatter::altitude()->format($position->altitude),
-                        'course' => $position->course ?? 0,
-                        'valid' => $position->valid ?? true,
-                    ];
-                }
+            if (!$device) {
+                return [
+                    'status' => 0,
+                    'message' => 'Device not found',
+                    'positions' => [],
+                    'trip_metadata' => null
+                ];
             }
-        }
-        
-        // If no positions from group, query directly from database for the full trip period
-        // This ensures we get all positions from start to stop engine (full time range)
-        if (empty($positions)) {
+
+            // Normalize times to ensure proper format
             try {
-                $connection = $device->positions()->getRelated()->getConnectionName();
-                $tableName = $device->positions()->getRelated()->getTable();
-                
-                $rawPositions = DB::connection($connection)
-                    ->table($tableName)
-                    ->where('device_id', $device->traccar_device_id)
-                    ->whereBetween('time', [$startTime, $endTime])
-                    ->where('valid', '>', 0)
-                    ->orderBy('time', 'asc')
-                    ->get(['id', 'latitude', 'longitude', 'time', 'speed', 'altitude', 'course', 'valid']);
-                
-                foreach ($rawPositions as $position) {
-                    $positions[] = [
-                        'lat' => (float)$position->latitude,
-                        'lng' => (float)$position->longitude,
-                        'time' => Formatter::time()->convert($position->time),
-                        'speed' => Formatter::speed()->format($device->getSpeed($position)),
-                        'altitude' => Formatter::altitude()->format($position->altitude ?? 0),
-                        'course' => $position->course ?? 0,
-                        'valid' => $position->valid ?? true,
-                    ];
-                }
+                $startTime = $this->normalizeDateTimeForQuery($startTime, true);
+                $endTime = $this->normalizeDateTimeForQuery($endTime, false);
             } catch (\Exception $e) {
-                Log::warning('TripSummaryReport: Failed to query positions from database', [
-                    'device_id' => $device->id,
+                Log::error('Error normalizing times in getTripHistoryData: ' . $e->getMessage(), [
+                    'device_id' => $deviceId,
                     'start_time' => $startTime,
                     'end_time' => $endTime,
-                    'error' => $e->getMessage()
                 ]);
+                return [
+                    'status' => 0,
+                    'message' => 'Invalid time format provided',
+                    'positions' => [],
+                    'trip_metadata' => null
+                ];
             }
+
+            // Store current device
+            $this->currentDevice = $device;
+            
+            // Temporarily update date range for this device query
+            $originalDateFrom = $this->date_from ?? null;
+            $originalDateTo = $this->date_to ?? null;
+            $this->date_from = $startTime;
+            $this->date_to = $endTime;
+
+            // Get device history data
+            try {
+                $data = $this->getDeviceHistoryData($device);
+            } catch (\Exception $e) {
+                // Restore original date range
+                $this->date_from = $originalDateFrom;
+                $this->date_to = $originalDateTo;
+                
+                Log::error('Error getting device history data in getTripHistoryData: ' . $e->getMessage(), [
+                    'device_id' => $deviceId,
+                    'start_time' => $startTime,
+                    'end_time' => $endTime,
+                ]);
+                
+                return [
+                    'status' => 0,
+                    'message' => 'Error loading device history: ' . $e->getMessage(),
+                    'positions' => [],
+                    'trip_metadata' => null
+                ];
+            }
+
+            if ($this->isEmptyResult($data)) {
+                // Restore original date range
+                $this->date_from = $originalDateFrom;
+                $this->date_to = $originalDateTo;
+                
+                return [
+                    'status' => 1,
+                    'message' => 'No data found',
+                    'positions' => [],
+                    'trip_metadata' => null
+                ];
+            }
+
+            // Validate data structure before accessing
+            if (!is_array($data) || !isset($data['groups']) || !is_object($data['groups'])) {
+                // Restore original date range
+                $this->date_from = $originalDateFrom;
+                $this->date_to = $originalDateTo;
+                
+                // Invalid data structure, return empty data
+                return [
+                    'status' => 1,
+                    'message' => 'No data found',
+                    'positions' => [],
+                    'trip_metadata' => null
+                ];
+            }
+
+            // Get all groups - check if method exists
+            if (!method_exists($data['groups'], 'all')) {
+                // Restore original date range
+                $this->date_from = $originalDateFrom;
+                $this->date_to = $originalDateTo;
+                
+                return [
+                    'status' => 1,
+                    'message' => 'No data found',
+                    'positions' => [],
+                    'trip_metadata' => null
+                ];
+            }
+
+            $groups = $data['groups']->all();
+
+            // Find the matching trip (drive group) by comparing start/end times
+            $matchingGroup = null;
+            foreach ($groups as $group) {
+                try {
+                    if (!is_object($group) || !method_exists($group, 'getKey') || $group->getKey() !== 'drive') {
+                        continue;
+                    }
+                    
+                    $startPos = null;
+                    $endPos = null;
+                    
+                    try {
+                        $startPos = $group->getStartPosition();
+                        $endPos = $group->getEndPosition();
+                    } catch (\Exception $e) {
+                        Log::warning('Error getting positions from group in getTripHistoryData: ' . $e->getMessage());
+                        continue;
+                    }
+                    
+                    if ($startPos && $endPos && isset($startPos->time) && isset($endPos->time)) {
+                        // Compare times (allow small tolerance for rounding differences)
+                        $groupStartTime = $startPos->time;
+                        $groupEndTime = $endPos->time;
+                        
+                        // Check if times match (within 1 second tolerance)
+                        $startDiff = abs(strtotime($groupStartTime) - strtotime($startTime));
+                        $endDiff = abs(strtotime($groupEndTime) - strtotime($endTime));
+                        
+                        if ($startDiff <= 1 && $endDiff <= 1) {
+                            $matchingGroup = $group;
+                            break;
+                        }
+                    }
+                } catch (\Exception $e) {
+                    \Log::warning('Error processing group in getTripHistoryData: ' . $e->getMessage());
+                    continue;
+                }
+            }
+
+            if (!$matchingGroup) {
+                // Restore original date range
+                $this->date_from = $originalDateFrom;
+                $this->date_to = $originalDateTo;
+                
+                return [
+                    'status' => 1,
+                    'message' => 'Trip not found',
+                    'positions' => [],
+                    'trip_metadata' => null
+                ];
+            }
+
+            // Get positions from the group first (if Positions action collected them)
+            $positions = [];
+            try {
+                if ($matchingGroup->stats()->has('positions')) {
+                    $rawPositions = $matchingGroup->getStat('positions')->value();
+                    
+                    if ($rawPositions && is_array($rawPositions) && count($rawPositions) > 0) {
+                        foreach ($rawPositions as $position) {
+                            try {
+                                if (!is_object($position) || !isset($position->latitude) || !isset($position->longitude)) {
+                                    continue;
+                                }
+                                
+                                $positions[] = [
+                                    'lat' => (float)$position->latitude,
+                                    'lng' => (float)$position->longitude,
+                                    'time' => isset($position->time) ? Formatter::time()->convert($position->time) : '',
+                                    'speed' => isset($position->speed) ? Formatter::speed()->format($device->getSpeed($position)) : '0',
+                                    'altitude' => Formatter::altitude()->format($position->altitude ?? 0),
+                                    'course' => $position->course ?? 0,
+                                    'valid' => $position->valid ?? true,
+                                ];
+                            } catch (\Exception $e) {
+                                Log::warning('Error processing position in getTripHistoryData: ' . $e->getMessage());
+                                continue;
+                            }
+                        }
+                    }
+                }
+            } catch (\Exception $e) {
+                \Log::warning('Error getting positions from group stats: ' . $e->getMessage());
+            }
+            
+            // If no positions from group, query directly from database for the full trip period
+            // This ensures we get all positions from start to stop engine (full time range)
+            if (empty($positions)) {
+                try {
+                    $connection = $device->positions()->getRelated()->getConnectionName();
+                    $tableName = $device->positions()->getRelated()->getTable();
+                    
+                    $rawPositions = DB::connection($connection)
+                        ->table($tableName)
+                        ->where('device_id', $device->traccar_device_id)
+                        ->whereBetween('time', [$startTime, $endTime])
+                        ->where('valid', '>', 0)
+                        ->orderBy('time', 'asc')
+                        ->get(['id', 'latitude', 'longitude', 'time', 'speed', 'altitude', 'course', 'valid']);
+                    
+                    foreach ($rawPositions as $position) {
+                        try {
+                            $positions[] = [
+                                'lat' => (float)$position->latitude,
+                                'lng' => (float)$position->longitude,
+                                'time' => Formatter::time()->convert($position->time),
+                                'speed' => Formatter::speed()->format($device->getSpeed($position)),
+                                'altitude' => Formatter::altitude()->format($position->altitude ?? 0),
+                                'course' => $position->course ?? 0,
+                                'valid' => $position->valid ?? true,
+                            ];
+                        } catch (\Exception $e) {
+                            Log::warning('Error processing database position in getTripHistoryData: ' . $e->getMessage());
+                            continue;
+                        }
+                    }
+                } catch (\Exception $e) {
+                    Log::warning('TripSummaryReport: Failed to query positions from database', [
+                        'device_id' => $device->id,
+                        'start_time' => $startTime,
+                        'end_time' => $endTime,
+                        'error' => $e->getMessage()
+                    ]);
+                }
+            }
+
+            // Get trip metadata
+            $startPos = null;
+            $endPos = null;
+            try {
+                $startPos = $matchingGroup->getStartPosition();
+                $endPos = $matchingGroup->getEndPosition();
+            } catch (\Exception $e) {
+                \Log::warning('Error getting positions for metadata: ' . $e->getMessage());
+            }
+            
+            $startLocation = '-';
+            $endLocation = '-';
+            try {
+                $startLocation = $startPos ? $this->getLocation($startPos) : '-';
+                $endLocation = $endPos ? $this->getLocation($endPos) : '-';
+                $startLocation = is_string($startLocation) ? $startLocation : '-';
+                $endLocation = is_string($endLocation) ? $endLocation : '-';
+            } catch (\Exception $e) {
+                \Log::warning('Error getting locations for metadata: ' . $e->getMessage());
+            }
+            
+            // Safely get metadata values
+            $tripMetadata = [
+                'start_time' => '-',
+                'start_location' => $startLocation,
+                'start_lat' => null,
+                'start_lng' => null,
+                'end_time' => '-',
+                'end_location' => $endLocation,
+                'end_lat' => null,
+                'end_lng' => null,
+                'distance' => '0',
+                'duration' => '0',
+                'speed_avg' => 0,
+                'speed_max' => 0,
+                'running' => '0',
+                'idle' => '0',
+                'stop' => '0',
+                'inactive' => '0',
+            ];
+            
+            try {
+                if ($startPos && isset($startPos->time)) {
+                    $tripMetadata['start_time'] = Formatter::dtime()->human($startPos->time);
+                    $tripMetadata['start_lat'] = isset($startPos->latitude) ? (float)$startPos->latitude : null;
+                    $tripMetadata['start_lng'] = isset($startPos->longitude) ? (float)$startPos->longitude : null;
+                }
+                if ($endPos && isset($endPos->time)) {
+                    $tripMetadata['end_time'] = Formatter::dtime()->human($endPos->time);
+                    $tripMetadata['end_lat'] = isset($endPos->latitude) ? (float)$endPos->latitude : null;
+                    $tripMetadata['end_lng'] = isset($endPos->longitude) ? (float)$endPos->longitude : null;
+                }
+                
+                if ($matchingGroup->stats()->has('distance')) {
+                    $tripMetadata['distance'] = $matchingGroup->stats()->human('distance');
+                }
+                if ($matchingGroup->stats()->has('drive_duration')) {
+                    $tripMetadata['duration'] = Formatter::duration()->human($matchingGroup->stats()->get('drive_duration')->get(), 'standart');
+                    $tripMetadata['running'] = $tripMetadata['duration'];
+                }
+                if ($matchingGroup->stats()->has('speed_avg')) {
+                    $tripMetadata['speed_avg'] = (int)round($matchingGroup->stats()->get('speed_avg')->get());
+                }
+                if ($matchingGroup->stats()->has('speed_max')) {
+                    $tripMetadata['speed_max'] = (int)round($matchingGroup->stats()->get('speed_max')->get());
+                }
+                if ($matchingGroup->stats()->has('engine_idle')) {
+                    $tripMetadata['idle'] = Formatter::duration()->human($matchingGroup->stats()->get('engine_idle')->get(), 'standart');
+                }
+                if ($matchingGroup->stats()->has('stop_duration')) {
+                    $tripMetadata['stop'] = Formatter::duration()->human($matchingGroup->stats()->get('stop_duration')->get(), 'standart');
+                }
+                $tripMetadata['inactive'] = $this->calculateInactiveForGroup($matchingGroup) ?? '0';
+            } catch (\Exception $e) {
+                Log::warning('Error getting trip metadata: ' . $e->getMessage());
+            }
+
+            // Restore original date range
+            $this->date_from = $originalDateFrom;
+            $this->date_to = $originalDateTo;
+
+            return [
+                'status' => 1,
+                'message' => 'Success',
+                'positions' => $positions,
+                'trip_metadata' => $tripMetadata
+            ];
+        } catch (\Exception $e) {
+            // Restore original date range in case of error
+            if ($originalDateFrom !== null) {
+                $this->date_from = $originalDateFrom;
+            }
+            if ($originalDateTo !== null) {
+                $this->date_to = $originalDateTo;
+            }
+            
+            Log::error('Error in getTripHistoryData: ' . $e->getMessage(), [
+                'trace' => $e->getTraceAsString(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'device_id' => $deviceId ?? null,
+                'start_time' => $startTime ?? null,
+                'end_time' => $endTime ?? null,
+            ]);
+            
+            return [
+                'status' => 0,
+                'message' => 'Error loading trip history: ' . $e->getMessage(),
+                'positions' => [],
+                'trip_metadata' => null
+            ];
         }
-
-        // Get trip metadata
-        $startPos = $matchingGroup->getStartPosition();
-        $endPos = $matchingGroup->getEndPosition();
-        
-        $startLocation = $startPos ? $this->getLocation($startPos) : '-';
-        $endLocation = $endPos ? $this->getLocation($endPos) : '-';
-        
-        $tripMetadata = [
-            'start_time' => $startPos ? Formatter::dtime()->human($startPos->time) : '-',
-            'start_location' => is_string($startLocation) ? $startLocation : '-',
-            'start_lat' => $startPos ? (float)$startPos->latitude : null,
-            'start_lng' => $startPos ? (float)$startPos->longitude : null,
-            'end_time' => $endPos ? Formatter::dtime()->human($endPos->time) : '-',
-            'end_location' => is_string($endLocation) ? $endLocation : '-',
-            'end_lat' => $endPos ? (float)$endPos->latitude : null,
-            'end_lng' => $endPos ? (float)$endPos->longitude : null,
-            'distance' => $matchingGroup->stats()->has('distance') ? $matchingGroup->stats()->human('distance') : '0',
-            'duration' => $matchingGroup->stats()->has('drive_duration') ? Formatter::duration()->human($matchingGroup->stats()->get('drive_duration')->get(), 'standart') : '0',
-            'speed_avg' => (int)($matchingGroup->stats()->has('speed_avg') ? round($matchingGroup->stats()->get('speed_avg')->get()) : 0),
-            'speed_max' => (int)($matchingGroup->stats()->has('speed_max') ? round($matchingGroup->stats()->get('speed_max')->get()) : 0),
-            'running' => $matchingGroup->stats()->has('drive_duration') ? Formatter::duration()->human($matchingGroup->stats()->get('drive_duration')->get(), 'standart') : '0',
-            'idle' => $matchingGroup->stats()->has('engine_idle') ? Formatter::duration()->human($matchingGroup->stats()->get('engine_idle')->get(), 'standart') : '0',
-            'stop' => $matchingGroup->stats()->has('stop_duration') ? Formatter::duration()->human($matchingGroup->stats()->get('stop_duration')->get(), 'standart') : '0',
-            'inactive' => $this->calculateInactiveForGroup($matchingGroup) ?? '0',
-        ];
-
-        // Restore original date range
-        $this->date_from = $originalDateFrom;
-        $this->date_to = $originalDateTo;
-
-        return [
-            'status' => 1,
-            'message' => 'Success',
-            'positions' => $positions,
-            'trip_metadata' => $tripMetadata
-        ];
     }
 
     /**
