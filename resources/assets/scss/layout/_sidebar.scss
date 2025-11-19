@@ -76,7 +76,7 @@
     padding: $sidebar-tab-header-padding;
   }
   .tab-pane-body {
-    overflow-y: auto;
+    overflow-y: auto !important;
     position: relative;
     padding: $sidebar-tab-body-padding;
 
