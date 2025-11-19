@@ -375,10 +375,47 @@ class TripSummaryReport extends DeviceHistoryReport
         $originalDateTo = null;
         
         try {
-            // Get device
-            $device = $this->getDevicesQuery()->find($deviceId);
+            // Validate device ID
+            if (empty($deviceId) || !is_numeric($deviceId)) {
+                Log::warning('Invalid device ID provided to getDeviceTrips', [
+                    'device_id' => $deviceId,
+                ]);
+                return [
+                    'status' => 0,
+                    'message' => 'Invalid device ID',
+                    'trips' => []
+                ];
+            }
+
+            // Validate getDevicesQuery method exists
+            if (!method_exists($this, 'getDevicesQuery')) {
+                Log::error('getDevicesQuery method not found in TripSummaryReport');
+                return [
+                    'status' => 0,
+                    'message' => 'Report configuration error',
+                    'trips' => []
+                ];
+            }
+
+            // Get device with error handling
+            try {
+                $device = $this->getDevicesQuery()->find($deviceId);
+            } catch (\Exception $e) {
+                Log::error('Error querying device in getDeviceTrips: ' . $e->getMessage(), [
+                    'device_id' => $deviceId,
+                    'trace' => $e->getTraceAsString(),
+                ]);
+                return [
+                    'status' => 0,
+                    'message' => 'Error accessing device: ' . $e->getMessage(),
+                    'trips' => []
+                ];
+            }
             
             if (!$device) {
+                Log::warning('Device not found in getDeviceTrips', [
+                    'device_id' => $deviceId,
+                ]);
                 return [
                     'status' => 0,
                     'message' => 'Device not found',
@@ -478,6 +515,11 @@ class TripSummaryReport extends DeviceHistoryReport
                 $this->date_from = $originalDateFrom;
                 $this->date_to = $originalDateTo;
                 
+                Log::warning('Groups object does not have all() method in getDeviceTrips', [
+                    'device_id' => $deviceId,
+                    'groups_type' => gettype($data['groups']),
+                ]);
+                
                 return [
                     'status' => 1,
                     'message' => 'No data found',
@@ -485,7 +527,34 @@ class TripSummaryReport extends DeviceHistoryReport
                 ];
             }
 
-            $groups = $data['groups']->all();
+            // Safely get groups with error handling
+            try {
+                $groups = $data['groups']->all();
+                
+                // Validate groups is iterable
+                if (!is_array($groups) && !($groups instanceof \Traversable)) {
+                    Log::warning('Groups->all() returned non-iterable result', [
+                        'device_id' => $deviceId,
+                        'groups_type' => gettype($groups),
+                    ]);
+                    $groups = [];
+                }
+            } catch (\Exception $e) {
+                // Restore original date range
+                $this->date_from = $originalDateFrom;
+                $this->date_to = $originalDateTo;
+                
+                Log::error('Error calling groups->all() in getDeviceTrips: ' . $e->getMessage(), [
+                    'device_id' => $deviceId,
+                    'trace' => $e->getTraceAsString(),
+                ]);
+                
+                return [
+                    'status' => 0,
+                    'message' => 'Error processing trip data: ' . $e->getMessage(),
+                    'trips' => []
+                ];
+            }
 
             // Build trip rows
             $tripRows = [];

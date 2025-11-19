@@ -204,7 +204,20 @@ class ReportsController extends Controller
      */
     public function getDeviceTrips(ReportManager $reportManager)
     {
+        $deviceId = null;
+        $dateFrom = null;
+        $dateTo = null;
+        
         try {
+            // Validate user is authenticated
+            if (!$this->user) {
+                return response()->json([
+                    'status' => 0,
+                    'message' => 'User authentication required',
+                    'trips' => []
+                ], 401);
+            }
+
             $deviceId = request()->get('device_id');
             $dateFrom = request()->get('date_from');
             $dateTo = request()->get('date_to');
@@ -218,32 +231,118 @@ class ReportsController extends Controller
                 ], 400);
             }
 
-            // Get report instance
-            $report = $reportManager
-                ->setUser($this->user)
-                ->getType(101); // Trip Summary Report type ID
+            // Validate device ID is numeric
+            if (!is_numeric($deviceId)) {
+                return response()->json([
+                    'status' => 0,
+                    'message' => 'Invalid device ID format',
+                    'trips' => []
+                ], 400);
+            }
+
+            // Get report instance with error handling
+            try {
+                $report = $reportManager
+                    ->setUser($this->user)
+                    ->getType(101); // Trip Summary Report type ID
+            } catch (\Exception $e) {
+                \Log::error('Error getting report instance in getDeviceTrips: ' . $e->getMessage(), [
+                    'user_id' => $this->user->id ?? null,
+                    'device_id' => $deviceId,
+                ]);
+                
+                return response()->json([
+                    'status' => 0,
+                    'message' => 'Error initializing report: ' . (config('app.debug') ? $e->getMessage() : 'Failed to initialize report'),
+                    'trips' => []
+                ], 500);
+            }
+
+            // Validate report instance
+            if (!$report) {
+                return response()->json([
+                    'status' => 0,
+                    'message' => 'Report instance not available',
+                    'trips' => []
+                ], 500);
+            }
 
             // Get date range from request or saved report
-            if ($reportId && $savedReport = Report::find($reportId)) {
-                // Use saved report date range
-                $dateFrom = $savedReport->date_from;
-                $dateTo = $savedReport->date_to;
-            } elseif (!$dateFrom || !$dateTo) {
-                // If not provided, try to get from report's current date range
-                try {
-                    $dateFrom = $report->getDateFrom();
-                    $dateTo = $report->getDateTo();
-                } catch (\Exception $e) {
-                    \Log::warning('Error getting date range from report: ' . $e->getMessage());
+            try {
+                if ($reportId && is_numeric($reportId)) {
+                    $savedReport = Report::find($reportId);
+                    if ($savedReport) {
+                        // Use saved report date range
+                        $dateFrom = $savedReport->date_from;
+                        $dateTo = $savedReport->date_to;
+                    }
                 }
+                
+                // If still not provided, try to get from report's current date range
+                if (!$dateFrom || !$dateTo) {
+                    try {
+                        $dateFrom = $report->getDateFrom();
+                        $dateTo = $report->getDateTo();
+                    } catch (\Exception $e) {
+                        \Log::warning('Error getting date range from report: ' . $e->getMessage(), [
+                            'device_id' => $deviceId,
+                        ]);
+                        // Continue with null dates - getDeviceTrips will handle it
+                    }
+                }
+            } catch (\Exception $e) {
+                \Log::warning('Error processing date range in getDeviceTrips: ' . $e->getMessage(), [
+                    'device_id' => $deviceId,
+                    'report_id' => $reportId ?? null,
+                ]);
+                // Continue - getDeviceTrips will handle missing dates
             }
 
             // Get trips for device (dates will be normalized inside getDeviceTrips)
-            $result = $report->getDeviceTrips($deviceId, $dateFrom, $dateTo);
+            try {
+                $result = $report->getDeviceTrips($deviceId, $dateFrom, $dateTo);
+            } catch (\Exception $e) {
+                \Log::error('Error calling getDeviceTrips on report: ' . $e->getMessage(), [
+                    'device_id' => $deviceId,
+                    'date_from' => $dateFrom,
+                    'date_to' => $dateTo,
+                    'trace' => $e->getTraceAsString(),
+                ]);
+                
+                return response()->json([
+                    'status' => 0,
+                    'message' => 'Error loading trips: ' . (config('app.debug') ? $e->getMessage() : 'Failed to load trip data'),
+                    'trips' => []
+                ], 500);
+            }
 
             // Ensure result is an array
             if (!is_array($result)) {
-                throw new \Exception('Invalid response format from getDeviceTrips');
+                \Log::error('Invalid response format from getDeviceTrips', [
+                    'device_id' => $deviceId,
+                    'result_type' => gettype($result),
+                ]);
+                
+                return response()->json([
+                    'status' => 0,
+                    'message' => 'Invalid response format from server',
+                    'trips' => []
+                ], 500);
+            }
+
+            // Ensure result has required structure
+            if (!isset($result['status']) || !isset($result['trips'])) {
+                \Log::warning('Response missing required fields', [
+                    'device_id' => $deviceId,
+                    'result_keys' => array_keys($result),
+                ]);
+                
+                // Normalize response structure
+                $result = [
+                    'status' => isset($result['status']) ? $result['status'] : 1,
+                    'message' => isset($result['message']) ? $result['message'] : 'Success',
+                    'trips' => isset($result['trips']) ? $result['trips'] : [],
+                ];
             }
 
             return response()->json($result);
@@ -255,6 +354,7 @@ class ReportsController extends Controller
                 'device_id' => $deviceId ?? null,
                 'date_from' => $dateFrom ?? null,
                 'date_to' => $dateTo ?? null,
+                'user_id' => $this->user->id ?? null,
             ]);
 
             // Always return JSON, even on error
