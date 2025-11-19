@@ -1304,6 +1304,7 @@ return [
     'department'                 => 'Department',
     'vehicle_brand'              => 'Vehicle Brand',
     'vehicle_model'              => 'Vehicle Model',
+    'distance'                   => 'Distance',
     'driver'                     => 'Driver',
     'running'                    => 'Running',
     'work'                       => 'Work',
