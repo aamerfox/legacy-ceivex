@@ -419,7 +419,28 @@ abstract class DeviceHistoryReport extends DeviceReport
 
     protected function isEmptyResult($data)
     {
-        return empty($data) || empty($data['root']->getStartPosition());
+        // Safely check if data is null or empty
+        if (empty($data) || !is_array($data)) {
+            return true;
+        }
+        
+        // Check if 'root' key exists and is an object
+        if (!isset($data['root']) || !is_object($data['root'])) {
+            return true;
+        }
+        
+        // Check if root has getStartPosition method and if it returns empty
+        if (!method_exists($data['root'], 'getStartPosition')) {
+            return true;
+        }
+        
+        try {
+            $startPosition = $data['root']->getStartPosition();
+            return empty($startPosition);
+        } catch (\Exception $e) {
+            // If any error occurs getting start position, consider it empty
+            return true;
+        }
     }
 
     protected function generateDevice($device)

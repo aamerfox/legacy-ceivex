@@ -548,6 +548,43 @@ class TripSummaryReport extends DeviceHistoryReport
                 ];
             }
 
+            // Explicit null check - getDeviceHistoryData can return null on PDOException
+            if ($data === null) {
+                // Restore original date range
+                $this->date_from = $originalDateFrom;
+                $this->date_to = $originalDateTo;
+                
+                Log::info('No device history data returned (null) for device in getDeviceTrips', [
+                    'device_id' => $deviceId,
+                    'date_from' => $dateFrom,
+                    'date_to' => $dateTo,
+                ]);
+                
+                return [
+                    'status' => 1,
+                    'message' => 'No data found',
+                    'trips' => []
+                ];
+            }
+
+            // Validate data structure before accessing
+            if (!is_array($data)) {
+                // Restore original date range
+                $this->date_from = $originalDateFrom;
+                $this->date_to = $originalDateTo;
+                
+                Log::warning('Invalid data structure (not array) in getDeviceTrips', [
+                    'device_id' => $deviceId,
+                    'data_type' => gettype($data),
+                ]);
+                
+                return [
+                    'status' => 1,
+                    'message' => 'No data found',
+                    'trips' => []
+                ];
+            }
+
             if ($this->isEmptyResult($data)) {
                 // Restore original date range
                 $this->date_from = $originalDateFrom;
@@ -560,11 +597,17 @@ class TripSummaryReport extends DeviceHistoryReport
                 ];
             }
 
-            // Validate data structure before accessing
-            if (!is_array($data) || !isset($data['groups']) || !is_object($data['groups'])) {
+            // Validate data structure before accessing nested keys
+            if (!isset($data['groups']) || !is_object($data['groups'])) {
                 // Restore original date range
                 $this->date_from = $originalDateFrom;
                 $this->date_to = $originalDateTo;
+                
+                Log::warning('Invalid data structure (missing or invalid groups) in getDeviceTrips', [
+                    'device_id' => $deviceId,
+                    'has_groups' => isset($data['groups']),
+                    'groups_type' => isset($data['groups']) ? gettype($data['groups']) : 'not_set',
+                ]);
                 
                 // Invalid data structure, return empty trips
                 return [
@@ -974,6 +1017,45 @@ class TripSummaryReport extends DeviceHistoryReport
                 ];
             }
 
+            // Explicit null check - getDeviceHistoryData can return null on PDOException
+            if ($data === null) {
+                // Restore original date range
+                $this->date_from = $originalDateFrom;
+                $this->date_to = $originalDateTo;
+                
+                Log::info('No device history data returned (null) for device in getTripHistoryData', [
+                    'device_id' => $deviceId,
+                    'start_time' => $startTime,
+                    'end_time' => $endTime,
+                ]);
+                
+                return [
+                    'status' => 1,
+                    'message' => 'No data found',
+                    'positions' => [],
+                    'trip_metadata' => null
+                ];
+            }
+
+            // Validate data structure before accessing
+            if (!is_array($data)) {
+                // Restore original date range
+                $this->date_from = $originalDateFrom;
+                $this->date_to = $originalDateTo;
+                
+                Log::warning('Invalid data structure (not array) in getTripHistoryData', [
+                    'device_id' => $deviceId,
+                    'data_type' => gettype($data),
+                ]);
+                
+                return [
+                    'status' => 1,
+                    'message' => 'No data found',
+                    'positions' => [],
+                    'trip_metadata' => null
+                ];
+            }
+
             if ($this->isEmptyResult($data)) {
                 // Restore original date range
                 $this->date_from = $originalDateFrom;
@@ -987,11 +1069,17 @@ class TripSummaryReport extends DeviceHistoryReport
                 ];
             }
 
-            // Validate data structure before accessing
-            if (!is_array($data) || !isset($data['groups']) || !is_object($data['groups'])) {
+            // Validate data structure before accessing nested keys
+            if (!isset($data['groups']) || !is_object($data['groups'])) {
                 // Restore original date range
                 $this->date_from = $originalDateFrom;
                 $this->date_to = $originalDateTo;
+                
+                Log::warning('Invalid data structure (missing or invalid groups) in getTripHistoryData', [
+                    'device_id' => $deviceId,
+                    'has_groups' => isset($data['groups']),
+                    'groups_type' => isset($data['groups']) ? gettype($data['groups']) : 'not_set',
+                ]);
                 
                 // Invalid data structure, return empty data
                 return [
