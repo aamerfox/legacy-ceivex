@@ -371,6 +371,14 @@ class TripSummaryReport extends DeviceHistoryReport
      */
     public function getDeviceTrips($deviceId, $dateFrom = null, $dateTo = null)
     {
+        // Log entry point
+        Log::info('TripSummaryReport->getDeviceTrips called', [
+            'device_id' => $deviceId,
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+            'user_set' => isset($this->user),
+        ]);
+
         $originalDateFrom = null;
         $originalDateTo = null;
         
@@ -379,6 +387,7 @@ class TripSummaryReport extends DeviceHistoryReport
             if (!isset($this->user) || !is_object($this->user)) {
                 Log::error('User not set in TripSummaryReport when calling getDeviceTrips', [
                     'device_id' => $deviceId,
+                    'user_type' => gettype($this->user ?? null),
                 ]);
                 return [
                     'status' => 0,
@@ -838,12 +847,22 @@ class TripSummaryReport extends DeviceHistoryReport
             $this->date_from = $originalDateFrom;
             $this->date_to = $originalDateTo;
 
+            Log::info('TripSummaryReport->getDeviceTrips completed successfully', [
+                'device_id' => $deviceId,
+                'trips_count' => count($tripRows),
+            ]);
+
+            Log::info('TripSummaryReport->getDeviceTrips completed successfully', [
+                'device_id' => $deviceId,
+                'trips_count' => count($tripRows),
+            ]);
+
             return [
                 'status' => 1,
                 'message' => 'Success',
                 'trips' => $tripRows
             ];
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             // Restore original date range in case of error
             if ($originalDateFrom !== null) {
                 $this->date_from = $originalDateFrom;
@@ -857,6 +876,9 @@ class TripSummaryReport extends DeviceHistoryReport
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
                 'device_id' => $deviceId ?? null,
+                'exception_class' => get_class($e),
+                'date_from' => $dateFrom ?? null,
+                'date_to' => $dateTo ?? null,
             ]);
             
             return [

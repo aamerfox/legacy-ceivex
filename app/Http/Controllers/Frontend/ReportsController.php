@@ -204,6 +204,12 @@ class ReportsController extends Controller
      */
     public function getDeviceTrips(ReportManager $reportManager)
     {
+        // Log entry point for debugging
+        \Log::info('getDeviceTrips endpoint called', [
+            'request_data' => request()->all(),
+            'user_id' => isset($this->user) && is_object($this->user) ? ($this->user->id ?? 'no_id') : 'no_user',
+        ]);
+
         $deviceId = null;
         $dateFrom = null;
         $dateTo = null;
@@ -339,12 +345,28 @@ class ReportsController extends Controller
 
             // Get trips for device (dates will be normalized inside getDeviceTrips)
             try {
+                \Log::info('Calling report->getDeviceTrips', [
+                    'device_id' => $deviceId,
+                    'date_from' => $dateFrom,
+                    'date_to' => $dateTo,
+                    'report_class' => get_class($report),
+                ]);
+                
                 $result = $report->getDeviceTrips($deviceId, $dateFrom, $dateTo);
+                
+                \Log::info('report->getDeviceTrips completed', [
+                    'device_id' => $deviceId,
+                    'result_status' => isset($result['status']) ? $result['status'] : 'no_status',
+                    'trips_count' => isset($result['trips']) && is_array($result['trips']) ? count($result['trips']) : 0,
+                ]);
             } catch (\Exception $e) {
                 \Log::error('Error calling getDeviceTrips on report: ' . $e->getMessage(), [
                     'device_id' => $deviceId,
                     'date_from' => $dateFrom,
                     'date_to' => $dateTo,
+                    'exception_class' => get_class($e),
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine(),
                     'trace' => $e->getTraceAsString(),
                 ]);
                 
