@@ -254,6 +254,7 @@
 
     .bootstrap-select .dropdown-menu {
         z-index: 99999 !important;
+        max-height: 15vh !important;
     }
 
     .bootstrap-select.open {
@@ -263,7 +264,6 @@
 
     .bootstrap-select .dropdown-menu.inner {
         z-index: 999999 !important;
-        max-height: 100px;
         overflow-y: auto;
     }
 
@@ -384,7 +384,7 @@
     /* Limit dropdown height and enable scrolling */
     .select2-dropdown,
     .select2-results__options {
-        max-height: 260px !important;
+        /* max-height: 260px !important; */
         overflow-y: auto !important;
     }
 
@@ -432,7 +432,7 @@
         border-radius: 0;
         cursor: pointer;
         transition: all 0.3s ease;
-        position: relative;
+        position: static;
         box-shadow: none;
         flex-shrink: 0;
     }
@@ -501,7 +501,7 @@
 
     /* Tooltip styling */
     .status-counter-box[data-toggle="tooltip"] {
-        position: relative;
+        position: static;
     }
 
     /* Bootstrap tooltip override if needed */
