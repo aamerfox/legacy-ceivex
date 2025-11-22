@@ -239,6 +239,22 @@ img.sensor-icon {
   &.send-command {
     @extend .ico-arrow-right;
   }
+  &.chevron-right {
+    @extend .icon-fa;
+    @extend .fa-chevron-right;
+  }
+  &.chevron-down {
+    @extend .icon-fa;
+    @extend .fa-chevron-down;
+  }
+  &.chevron-up {
+    @extend .icon-fa;
+    @extend .fa-chevron-up;
+  }
+  &.chevron-left {
+    @extend .icon-fa;
+    @extend .fa-chevron-left;
+  }
   &.admin {
     @extend .icon-fa;
     @extend .fa-cogs;

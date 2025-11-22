@@ -24,8 +24,8 @@
                         <label></label>
                     </div>
                 </td>
-                <td class="expand-branches" data-url="{{ route('admin.branches.table', $item->id) }}" style="cursor:pointer;vertical-align: middle;">
-                    <i class="icon chevron-right"></i>
+                <td class="expand-branches" data-url="{{ route('admin.branches.table', $item->id) }}">
+                    <i class="fa fa-chevron-right"></i>
                 </td>
                 <td>{{ $item->name ?? null }}</td>
                 <td>{{ $item->registration_code ?? null }}</td>
@@ -60,6 +60,32 @@
 
 @include("Admin.Layouts.partials.pagination")
 
+<style>
+    td.expand-branches {
+        cursor: pointer;
+        vertical-align: middle;
+        text-align: center;
+        width: 30px;
+        padding: 8px 4px !important;
+    }
+    
+    td.expand-branches:hover {
+        background-color: #f5f5f5;
+    }
+    
+    td.expand-branches i.fa {
+        font-size: 14px;
+        color: #666;
+        transition: all 0.2s ease;
+        display: inline-block;
+    }
+    
+    td.expand-branches:hover i.fa {
+        color: #333;
+        transform: scale(1.2);
+    }
+</style>
+
 <script>
     (function(){
         var toggles = document.querySelectorAll('td.expand-branches');
@@ -72,7 +98,7 @@
                 if (details.style.display === 'none') {
                     // Expand
                     details.style.display = '';
-                    icon.className = 'icon chevron-down';
+                    icon.className = 'fa fa-chevron-down';
                     var container = details.querySelector('.branches-container');
                     if (!container.getAttribute('data-loaded')) {
                         var url = td.getAttribute('data-url');
@@ -84,7 +110,7 @@
                 } else {
                     // Collapse
                     details.style.display = 'none';
-                    icon.className = 'icon chevron-right';
+                    icon.className = 'fa fa-chevron-right';
                 }
             });
         });
