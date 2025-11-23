@@ -15,6 +15,7 @@ use Tobuli\History\Actions\Duration;
 use Tobuli\History\Actions\EngineHours;
 use Tobuli\History\Actions\Fuel;
 use Tobuli\History\Actions\GroupDriveStop;
+use Tobuli\History\Actions\GroupEngineStatus;
 use Tobuli\History\Actions\Odometer;
 use Tobuli\History\Actions\OverspeedStatic;
 use Tobuli\History\Actions\Positions;
@@ -34,6 +35,8 @@ class TripSummaryReport extends DeviceHistoryReport
 
     protected $earliestStartPosition;
     protected $latestEndPosition;
+    
+    protected $totalStopDurationAcrossDevices = 0; // Track total stop duration across all devices for totals calculation
 
     public function typeID()
     {
@@ -57,7 +60,8 @@ class TripSummaryReport extends DeviceHistoryReport
             Drivers::class,
             OverspeedStatic::class,
             Odometer::class,
-            GroupDriveStop::class, // Required to create drive/stop groups
+            GroupDriveStop::class, // Required to create drive/stop groups for movement tracking
+            GroupEngineStatus::class, // Required to create engine_on/engine_off groups for trip boundaries
             Positions::class, // Required to collect positions for trip path
         ];
     }
@@ -98,18 +102,43 @@ class TripSummaryReport extends DeviceHistoryReport
             ];
         }
 
-        // Count drive groups (trips) and build trip rows
+        // Count engine_on groups (trips) and build trip rows
+        // Trips are defined by engine_on -> engine_off events
         $tripCount = 0;
         $cumulativeDistance = 0;
         $tripRows = []; // Initialize trips array
+        $previousTripEndTime = null; // Track previous trip's end time for stop duration calculation
+        $totalStopDuration = 0; // Track total stop duration between trips for device summary
 
         foreach ($groups as $group) {
-            // Check if this is a drive group (trip)
-            // Groups can be: 'drive', 'stop', etc.
-            if ($group->getKey() === 'drive') {
+            // Check if this is an engine_on group (trip)
+            // Trips are now defined by engine_on -> engine_off events
+            // Groups can be: 'engine_on', 'engine_off', 'drive', 'stop', etc.
+            if ($group->getKey() === 'engine_on') {
                 // Get trip data
                 $startPos = $group->getStartPosition();
                 $endPos   = $group->getEndPosition();
+                
+                // Calculate stop duration: time from previous trip's engine_off to current trip's engine_on
+                $stopDuration = 0;
+                if ($previousTripEndTime && $startPos && isset($startPos->time)) {
+                    $stopDuration = strtotime($startPos->time) - strtotime($previousTripEndTime);
+                    if ($stopDuration < 0) {
+                        $stopDuration = 0; // Ensure non-negative
+                    }
+                } elseif ($startPos && isset($startPos->time) && !empty($this->date_from)) {
+                    // For first trip: calculate from report start date to trip start
+                    try {
+                        $reportStart = Carbon::parse($this->date_from);
+                        $tripStart = Carbon::parse($startPos->time);
+                        if ($tripStart->gt($reportStart)) {
+                            $stopDuration = $tripStart->diffInSeconds($reportStart);
+                        }
+                    } catch (\Exception $e) {
+                        // If date parsing fails, stop duration remains 0
+                        $stopDuration = 0;
+                    }
+                }
                 
                 // Filter trips: Only include trips that START within the date range
                 // This prevents trips starting before the start date or after the end date from being included
@@ -174,16 +203,16 @@ class TripSummaryReport extends DeviceHistoryReport
                     'driver'                 => (string)($tripDriver ?? 'No Dr'),
                     'distance'               => (string)($group->stats()->has('distance') ? $group->stats()->human('distance') : '0'),
                     'total_distance'         => (string)(Formatter::distance()->human($cumulativeDistance)),
-                    'running_vs_stop'        => $this->calculateRunningVsStop($group), // Keep as array
+                    'running_vs_stop'        => $this->calculateRunningVsStopForTrip($group, $stopDuration), // Keep as array
                     'running'                => (string)($group->stats()->has('drive_duration') ? Formatter::duration()->human($group->stats()->get('drive_duration')->get(), 'standart') : '0' . trans('front.second_short')),
                     'running_color'         => (string)$this->getColumnStatusColor('running', '', $group, $device),
                     'idle'                   => (string)($group->stats()->has('engine_idle') ? Formatter::duration()->human($group->stats()->get('engine_idle')->get(), 'standart') : '0' . trans('front.second_short')),
                     'idle_color'             => (string)$this->getColumnStatusColor('idle', '', $group, $device),
-                    'stop'                   => (string)($group->stats()->has('stop_duration') ? Formatter::duration()->human($group->stats()->get('stop_duration')->get(), 'standart') : '0' . trans('front.second_short')),
+                    'stop'                   => (string)(Formatter::duration()->human($stopDuration, 'standart')),
                     'stop_color'            => (string)$this->getColumnStatusColor('stop', '', $group, $device),
-                    'inactive'               => (string)($this->calculateInactiveForGroup($group) ?? '0' . trans('front.second_short')),
+                    'inactive'               => (string)($this->calculateInactiveForGroup($group, $stopDuration) ?? '0' . trans('front.second_short')),
                     'inactive_color'        => (string)$this->getColumnStatusColor('inactive', '', $group, $device),
-                    'work'                   => (string)($group->stats()->has('engine_work') ? Formatter::duration()->human($group->stats()->get('engine_work')->get(), 'standart') : '0' . trans('front.second_short')),
+                    'work'                   => (string)($this->calculateWorkState($group)),
                     'speed_avg'              => (int)($group->stats()->has('speed_avg') ? round($group->stats()->get('speed_avg')->get()) : 0),
                     'speed_max'              => (int)($group->stats()->has('speed_max') ? round($group->stats()->get('speed_max')->get()) : 0),
                     'cost_based_on_distance' => 'NA',
@@ -195,6 +224,15 @@ class TripSummaryReport extends DeviceHistoryReport
                 ];
                 
                 $tripRows[] = $tripRow;
+                
+                // Accumulate stop duration for device summary and total
+                $totalStopDuration += $stopDuration;
+                $this->totalStopDurationAcrossDevices += $stopDuration;
+                
+                // Update previous trip end time for next iteration
+                if ($endPos && isset($endPos->time)) {
+                    $previousTripEndTime = $endPos->time;
+                }
             }
         }
         
@@ -217,8 +255,8 @@ class TripSummaryReport extends DeviceHistoryReport
         $firstIgnitionOn = $this->getFirstIgnitionOn($root);
         $lastIgnitionOff = $this->getLastIgnitionOff($root);
 
-        // Calculate running vs stop ratio
-        $runningVsStop = $this->calculateRunningVsStop($root);
+        // Calculate running vs stop ratio (using totalStopDuration for device summary)
+        $runningVsStop = $this->calculateRunningVsStopWithStopDuration($root, $totalStopDuration);
 
         // Get alerts count
         $alertsCount = $this->getAlertsCount($device);
@@ -263,9 +301,9 @@ class TripSummaryReport extends DeviceHistoryReport
             'distance'                   => (string)$totalDistance,
             'running'                    => (string)($root->stats()->has('drive_duration') ? Formatter::duration()->human($root->stats()->get('drive_duration')->get(), 'standart') : '0' . trans('front.second_short')),
             'idle'                       => (string)($root->stats()->has('engine_idle') ? Formatter::duration()->human($root->stats()->get('engine_idle')->get(), 'standart') : '0' . trans('front.second_short')),
-            'stop'                       => (string)($root->stats()->has('stop_duration') ? Formatter::duration()->human($root->stats()->get('stop_duration')->get(), 'standart') : '0' . trans('front.second_short')),
-            'inactive'                   => (string)($this->calculateInactive($root) ?? '0' . trans('front.second_short')),
-            'work'                       => (string)($root->stats()->has('engine_work') ? Formatter::duration()->human($root->stats()->get('engine_work')->get(), 'standart') : '0' . trans('front.second_short')),
+            'stop'                       => (string)(Formatter::duration()->human($totalStopDuration, 'standart')),
+            'inactive'                   => (string)($this->calculateInactive($root, $totalStopDuration) ?? '0' . trans('front.second_short')),
+            'work'                       => (string)($this->calculateWorkState($root)),
             'working_days'               => (string)($workingDays ?? '0'),
             'running_vs_stop'            => $runningVsStop, // Keep as array for progress bar
             'first_ignition_on_time'     => (string)($firstIgnitionOn['time'] ?? '-'),
@@ -667,6 +705,7 @@ class TripSummaryReport extends DeviceHistoryReport
             // Build trip rows
             $tripRows = [];
             $cumulativeDistance = 0;
+            $previousTripEndTimeDrive = null; // Track previous trip's end time for stop duration calculation
 
             foreach ($groups as $group) {
                 try {
@@ -684,6 +723,27 @@ class TripSummaryReport extends DeviceHistoryReport
                     } catch (\Exception $e) {
                         Log::warning('Error getting positions from group in getDeviceTrips: ' . $e->getMessage());
                         continue; // Skip this trip if we can't get positions
+                    }
+                    
+                    // Calculate stop duration: time from previous trip's end to current trip's start
+                    $stopDurationDrive = 0;
+                    if ($previousTripEndTimeDrive && $startPos && isset($startPos->time)) {
+                        $stopDurationDrive = strtotime($startPos->time) - strtotime($previousTripEndTimeDrive);
+                        if ($stopDurationDrive < 0) {
+                            $stopDurationDrive = 0; // Ensure non-negative
+                        }
+                    } elseif ($startPos && isset($startPos->time) && !empty($dateFrom)) {
+                        // For first trip: calculate from report start date to trip start
+                        try {
+                            $reportStart = Carbon::parse($dateFrom);
+                            $tripStart = Carbon::parse($startPos->time);
+                            if ($tripStart->gt($reportStart)) {
+                                $stopDurationDrive = $tripStart->diffInSeconds($reportStart);
+                            }
+                        } catch (\Exception $e) {
+                            // If date parsing fails, stop duration remains 0
+                            $stopDurationDrive = 0;
+                        }
                     }
                     
                     // Filter trips: Only include trips that START within the date range
@@ -786,12 +846,9 @@ class TripSummaryReport extends DeviceHistoryReport
                         if ($group->stats()->has('engine_idle')) {
                             $idle = Formatter::duration()->human($group->stats()->get('engine_idle')->get(), 'standart');
                         }
-                        if ($group->stats()->has('stop_duration')) {
-                            $stop = Formatter::duration()->human($group->stats()->get('stop_duration')->get(), 'standart');
-                        }
-                        if ($group->stats()->has('engine_work')) {
-                            $work = Formatter::duration()->human($group->stats()->get('engine_work')->get(), 'standart');
-                        }
+                        // Stop duration is calculated as time between trips, not from stats
+                        $stop = Formatter::duration()->human($stopDurationDrive, 'standart');
+                        $work = $this->calculateWorkState($group);
                         if ($group->stats()->has('speed_avg')) {
                             $speedAvg = round($group->stats()->get('speed_avg')->get());
                         }
@@ -801,8 +858,8 @@ class TripSummaryReport extends DeviceHistoryReport
                         if ($group->stats()->has('overspeed_count')) {
                             $overSpeed = $group->stats()->get('overspeed_count')->get();
                         }
-                        $runningVsStop = $this->calculateRunningVsStop($group);
-                        $inactive = $this->calculateInactiveForGroup($group) ?? '0' . trans('front.second_short');
+                        $runningVsStop = $this->calculateRunningVsStopForTrip($group, $stopDurationDrive);
+                        $inactive = $this->calculateInactiveForGroup($group, $stopDurationDrive) ?? '0' . trans('front.second_short');
                     } catch (\Exception $e) {
                         Log::warning('Error getting group stats: ' . $e->getMessage());
                     }
@@ -876,6 +933,11 @@ class TripSummaryReport extends DeviceHistoryReport
                     ];
                     
                     $tripRows[] = $tripRow;
+                    
+                    // Update previous trip end time for next iteration
+                    if ($endPos && isset($endPos->time)) {
+                        $previousTripEndTimeDrive = $endPos->time;
+                    }
                 } catch (\Exception $e) {
                     // Log error but continue processing other trips
                     Log::warning('Error processing trip in getDeviceTrips: ' . $e->getMessage(), [
@@ -1573,11 +1635,35 @@ class TripSummaryReport extends DeviceHistoryReport
 
     /**
      * Calculate running vs stop ratio (progress bar percentage)
+     * For device summary: uses totalStopDuration (sum of gaps between trips)
      */
-    protected function calculateRunningVsStop($root)
+    protected function calculateRunningVsStopWithStopDuration($root, $totalStopDuration)
     {
         $driveDuration = $root->stats()->has('drive_duration') ? $root->stats()->get('drive_duration')->get() : 0;
-        $stopDuration  = $root->stats()->has('stop_duration') ? $root->stats()->get('stop_duration')->get() : 0;
+        // totalStopDuration is the sum of gaps between trips
+
+        $total = $driveDuration + $totalStopDuration;
+
+        if ($total == 0) {
+            return [
+                'running_percent' => 0,
+                'stop_percent'    => 0,
+            ];
+        }
+
+        return [
+            'running_percent' => round(($driveDuration / $total) * 100, 1),
+            'stop_percent'    => round(($totalStopDuration / $total) * 100, 1),
+        ];
+    }
+    
+    /**
+     * Calculate running vs stop ratio for a trip (with stop duration as gap before trip)
+     */
+    protected function calculateRunningVsStopForTrip($group, $stopDuration)
+    {
+        $driveDuration = $group->stats()->has('drive_duration') ? $group->stats()->get('drive_duration')->get() : 0;
+        // stopDuration is passed as parameter (time between trips)
 
         $total = $driveDuration + $stopDuration;
 
@@ -1595,19 +1681,44 @@ class TripSummaryReport extends DeviceHistoryReport
     }
 
     /**
+     * Calculate work state (running time + idle time)
+     */
+    protected function calculateWorkState($group)
+    {
+        $driveDuration = $group->stats()->has('drive_duration') 
+            ? $group->stats()->get('drive_duration')->get() 
+            : 0;
+        $idleDuration = $group->stats()->has('engine_idle') 
+            ? $group->stats()->get('engine_idle')->get() 
+            : 0;
+        
+        // Work state = running time + idle time
+        $workDuration = $driveDuration + $idleDuration;
+        
+        return Formatter::duration()->human($workDuration, 'standart');
+    }
+
+    /**
      * Calculate inactive time
      */
     protected function calculateInactive($root)
     {
         // Inactive = total time - (running + stopped + idle)
+        // Connection gaps during trips are automatically included as inactive time
+        // since they are not counted in drive_duration, stop_duration, or engine_idle
         $totalDuration = $root->stats()->has('duration') ? $root->stats()->get('duration')->get() : 0;
         $driveDuration = $root->stats()->has('drive_duration') ? $root->stats()->get('drive_duration')->get() : 0;
         $stopDuration  = $root->stats()->has('stop_duration') ? $root->stats()->get('stop_duration')->get() : 0;
         $idleDuration  = $root->stats()->has('engine_idle') ? $root->stats()->get('engine_idle')->get() : 0;
 
+        // Active duration includes: running (drive), stopped, and idle
         $activeDuration   = $driveDuration + $stopDuration + $idleDuration;
+        
+        // Inactive duration = total time - active time
+        // This includes connection gaps during trips (when device connection is cut)
         $inactiveDuration = $totalDuration - $activeDuration;
 
+        // Ensure inactive is not negative (can happen due to rounding or calculation differences)
         if ($inactiveDuration < 0) {
             $inactiveDuration = 0;
         }
@@ -1874,16 +1985,25 @@ class TripSummaryReport extends DeviceHistoryReport
     /**
      * Calculate inactive time for a group (trip)
      */
-    protected function calculateInactiveForGroup($group)
+    protected function calculateInactiveForGroup($group, $stopDurationBetweenTrips = 0)
     {
+        // Inactive = total time - (running + stopped + idle)
+        // Connection gaps during trips are automatically included as inactive time
+        // since they are not counted in drive_duration, stop_duration, or engine_idle
+        // Note: stopDurationBetweenTrips is the gap before this trip, not part of the trip itself
         $totalDuration = $group->stats()->has('duration') ? $group->stats()->get('duration')->get() : 0;
         $driveDuration = $group->stats()->has('drive_duration') ? $group->stats()->get('drive_duration')->get() : 0;
-        $stopDuration = $group->stats()->has('stop_duration') ? $group->stats()->get('stop_duration')->get() : 0;
         $idleDuration = $group->stats()->has('engine_idle') ? $group->stats()->get('engine_idle')->get() : 0;
 
-        $activeDuration = $driveDuration + $stopDuration + $idleDuration;
+        // Active duration includes: running (drive) and idle
+        // Stop duration is between trips, not during the trip, so don't include it here
+        $activeDuration = $driveDuration + $idleDuration;
+        
+        // Inactive duration = total time - active time
+        // This includes connection gaps during trips (when device connection is cut)
         $inactiveDuration = $totalDuration - $activeDuration;
 
+        // Ensure inactive is not negative (can happen due to rounding or calculation differences)
         if ($inactiveDuration < 0) {
             $inactiveDuration = 0;
         }
@@ -1935,7 +2055,9 @@ class TripSummaryReport extends DeviceHistoryReport
         $hasDriveDuration = $group->stats()->has('drive_duration') && $group->stats()->get('drive_duration')->get() > 0;
         $hasEngineIdle = $group->stats()->has('engine_idle') && $group->stats()->get('engine_idle')->get() > 0;
         $hasStopDuration = $group->stats()->has('stop_duration') && $group->stats()->get('stop_duration')->get() > 0;
-        $hasEngineWork = $group->stats()->has('engine_work') && $group->stats()->get('engine_work')->get() > 0;
+        // Work state = running + idle, so check if either exists
+        $hasDriveDuration = $group->stats()->has('drive_duration') && $group->stats()->get('drive_duration')->get() > 0;
+        $hasEngineWork = $hasDriveDuration || $hasEngineIdle;
 
         // Status priority: Moving > Idle > Stop > Inactive
         if ($hasDriveDuration) {
@@ -2173,6 +2295,9 @@ class TripSummaryReport extends DeviceHistoryReport
         // Initialize position tracking for working days calculation
         $this->earliestStartPosition = null;
         $this->latestEndPosition = null;
+        
+        // Initialize total stop duration tracking
+        $this->totalStopDurationAcrossDevices = 0;
 
         // Load devices with company and branch relationships for better performance
         $this->getDevicesQuery()
@@ -2270,24 +2395,27 @@ class TripSummaryReport extends DeviceHistoryReport
                 ? $this->group->stats()->get('drive_duration')->get() 
                 : 0;
             
-            $stopDuration = $this->group->stats()->has('stop_duration') 
-                ? $this->group->stats()->get('stop_duration')->get() 
-                : 0;
+            // Stop duration is calculated as time between trips, not from stats
+            // Use the accumulated total stop duration across all devices
+            $stopDuration = $this->totalStopDurationAcrossDevices;
             
-            $engineWork = $this->group->stats()->has('engine_work') 
-                ? $this->group->stats()->get('engine_work')->get() 
-                : 0;
-            
+            // Work state = running time + idle time
             $engineIdle = $this->group->stats()->has('engine_idle') 
                 ? $this->group->stats()->get('engine_idle')->get() 
                 : 0;
+            $engineWork = $driveDuration + $engineIdle; // Work = running + idle
             
             // Calculate inactive: duration - (drive_duration + stop_duration + engine_idle)
+            // Connection gaps during trips are automatically included as inactive time
             $totalDuration = $this->group->stats()->has('duration') 
                 ? $this->group->stats()->get('duration')->get() 
                 : 0;
             
+            // Active duration includes: running (drive), stopped, and idle
             $activeDuration = $driveDuration + $stopDuration + $engineIdle;
+            
+            // Inactive duration = total time - active time
+            // This includes connection gaps during trips (when device connection is cut)
             $inactiveDuration = $totalDuration - $activeDuration;
             
             // Ensure inactive is not negative

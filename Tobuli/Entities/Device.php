@@ -1257,6 +1257,25 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         $time        = isset($this->traccar->time) ? strtotime($this->traccar->time) : 0;
         $server_time = isset($this->traccar->server_time) ? strtotime($this->traccar->server_time) : 0;
 
+        // Check if device is in stop status and engine is OFF
+        $isStop = $this->getStatus() == self::STATUS_ACK;
+        $engineStatus = $this->getEngineStatus();
+        $engineOff = ($engineStatus === false);
+        
+        // Get engine timestamps
+        $engine_off_at = isset($this->traccar->engine_off_at) ? strtotime($this->traccar->engine_off_at) : 0;
+        $engine_on_at = isset($this->traccar->engine_on_at) ? strtotime($this->traccar->engine_on_at) : 0;
+        
+        // If device is stopped AND engine is OFF, calculate from engine_off_at
+        if ($isStop && $engineOff && $engine_off_at > 0 && $engine_off_at > $engine_on_at) {
+            //device send incorrect self timestamp
+            if ($time > $server_time)
+                return time() - $engine_off_at + ($time - $server_time);
+
+            return time() - $engine_off_at;
+        }
+
+        // Fallback to existing logic (calculate from moved_at)
         if ( ! $moved_at)
             return null;
 

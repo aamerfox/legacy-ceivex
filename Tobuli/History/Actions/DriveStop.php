@@ -28,7 +28,7 @@ class DriveStop extends ActionStat
         $this->registerStat('drive_distance', new DistanceStat());
         $this->registerStat('drive_duration', new DurationStat());
         $this->registerStat('drive_count', new StatCount());
-        $this->registerStat('stop_duration', new DurationStat());
+        // Note: stop_duration is calculated as time between trips in TripSummaryReport, not here
         $this->registerStat('stop_count', new StatCount());
     }
 
@@ -49,12 +49,16 @@ class DriveStop extends ActionStat
 
         switch ($isMoving) {
             case AppendMoveState::MOVING:
-                $this->history->applyStat("drive_duration", $position->duration);
-                $this->history->applyStat("drive_distance", $position->distance);
-
+                // Running state: Only count when engine is ON AND device is moving
+                if (isset($position->engine) && $position->engine === true) {
+                    $this->history->applyStat("drive_duration", $position->duration);
+                    $this->history->applyStat("drive_distance", $position->distance);
+                }
                 break;
             case AppendMoveState::STOPED:
-                $this->history->applyStat("stop_duration", $position->duration);
+                // Stop duration is now calculated as time between trips (engine_off to engine_on)
+                // in TripSummaryReport, not during position processing
+                // No need to apply stop_duration stat here
                 break;
         }
 

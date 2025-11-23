@@ -124,9 +124,13 @@ class EngineHours extends ActionStat
 
         $this->history->applyStat('engine_hours', $value);
 
-        if ($isMoving)
-            $this->history->applyStat('engine_work', $value);
-        else
+        // Work state: ALL time engine is ON (regardless of speed)
+        // engine_work = engine_hours (total engine ON time)
+        $this->history->applyStat('engine_work', $value);
+
+        // Idle state: Engine ON but NOT moving (no speed)
+        if (!$isMoving) {
             $this->history->applyStat('engine_idle', $value);
+        }
     }
 }
